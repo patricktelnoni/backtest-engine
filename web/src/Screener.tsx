@@ -58,7 +58,7 @@ const SETUPS: Record<string, { title: string; rule: string; stopLabel: string; d
   },
   consolidated_ma: {
     title: "Consolidated MA",
-    rule: "Rule AFL \"superketat\": lonjakan volume (salah satu rasio volume > 2: V/V-1 + V-1/V-2, (V-1+V)/MA60, MA3/5/10 volume ÷ MA60, MA30 ÷ MA90) dengan nilai transaksi 2 hari > Rp 1 M, dan salah satu dari: (a) safebull — close di atas MA3/5/10/20 dan ≤ 5% di atas salah satunya, rata-rata jarak close ke MA3–MA20 (atau MA3–MA50) < 3%, nilai transaksi > Rp 50 jt, skor momentum ii > 0 atau tidak turun lebih dari 1; (b) safemsp — stochastic %K dan MACD sama-sama cross up hari ini dengan close ≤ 3% di atas MA3. Stop = close sinyal − 3% (cut loss 3%).",
+    rule: "",
     stopLabel: "close sinyal − 3%",
     detail: {
       stop: ["Stop", (v) => price(Number(v))],
@@ -377,7 +377,7 @@ export default function Screener() {
         })}
       </div>
 
-      <p className="hint">{meta.rule} Parameter: {params}.</p>
+      <p className="hint">{meta.rule && `${meta.rule} `}Parameter: {params}.</p>
 
       <div className={`screener-split${selected ? "" : " solo"}`}>
       <section className="card">
