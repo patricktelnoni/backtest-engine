@@ -69,12 +69,12 @@ area, SL and TPs.
 | Setup | Rule (long only) |
 | --- | --- |
 | `bullish_divergence` | price makes a lower swing low while RSI and/or MACD makes a higher low; the screener runs it with `indicator=any` and tags each row `rsi`, `macd` or `both` (the UI filters on it); stop = divergence low; exit on RSI >= `exit_rsi` or `max_hold` |
-| `consolidated_ma` | EMA 10/20/50/100/200 within `tightness_pct` (3%) of the close for `min_squeeze_bars` (5) bars, then a close above the highest EMA on volume >= `volume_mult` (1.5x) the `volume_window` (20) average; stop = lowest EMA at signal; exit on stop or `max_hold` (60) |
+| `consolidated_ma` | the "superketat" AmiBroker screen ([afl/consolidatedma](afl/consolidatedma)): a volume surge (any of six volume ratios > `volume_ratio` (2)) with Rp > `min_value_2d` (1 M) traded over two days, and either *safebull* (close above MA3/5/10/20, within `near_ma_pct` (5%) of one of them, average distance to MA3..MA20 or MA3..MA50 under `max_ma_distance_pct` (3%), value > `min_value` (Rp 50 jt), MACD/stochastic/ADX score `ii` > 0 or not down more than 1) or *safemsp* (stochastic and MACD cross up on the same bar, close within 3% above MA3); stop = signal close - `stop_pct` (3%); exit on stop or `max_hold` (60) |
 | `stopping_volume` | in a downtrend (close below the `trend_ema` (50) EMA), a bar makes the lowest low of `lookback` (20) bars on volume >= `volume_mult` (2x) the `volume_window` (20) average but closes in the upper part of its range (>= `close_position`, 0.5); signal after `confirm_bars` (2) bars that hold above its low; stop = stopping-volume low; exit on stop or `max_hold` (30) |
 
 ```bash
 cd api && python screener.py                   # refresh data + scan (~1 min for 100 symbols, mostly network)
-cd api && python screener.py --no-fetch -p bullish_divergence.oversold=35 -p consolidated_ma.volume_mult=0
+cd api && python screener.py --no-fetch -p bullish_divergence.oversold=35 -p consolidated_ma.volume_ratio=1.5
 ```
 
 Production: `deploy/systemd/backtest-screener.timer` runs it Mon-Fri 16:30 WIB as the service user, with the

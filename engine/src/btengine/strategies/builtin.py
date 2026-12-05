@@ -243,47 +243,165 @@ class BullishDivergence(Strategy):
         return {"rsi": _rsi(df["close"], p.rsi_period), "macd": line, "macd_signal": signal, "macd_hist": line - signal}
 
 
-EMA_PERIODS = (10, 20, 50, 100, 200)
+MA_PERIODS = (3, 5, 10, 20, 50)
+
+
+def _cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """AmiBroker Cross(a, b): a goes from at-or-below b on the previous bar to above b on this one."""
+    prev_a, prev_b = np.roll(a, 1), np.roll(b, 1)
+    out = (a > b) & (prev_a <= prev_b)
+    out[0] = False
+    return out
+
+
+def _wilder(x: pd.Series, n: int) -> pd.Series:
+    return x.ewm(alpha=1 / n, adjust=False).mean()
+
+
+def _adx(df: pd.DataFrame, n: int) -> pd.Series:
+    """Wilder's ADX (AmiBroker ADX(n))."""
+    high, low, close = df["high"], df["low"], df["close"]
+    up, down = high.diff(), -low.diff()
+    pdm = pd.Series(np.where((up > down) & (up > 0), up, 0.0), index=df.index)
+    mdm = pd.Series(np.where((down > up) & (down > 0), down, 0.0), index=df.index)
+    tr = pd.concat([high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1).max(axis=1)
+    atr = _wilder(tr, n).replace(0, np.nan)
+    pdi, mdi = 100 * _wilder(pdm, n) / atr, 100 * _wilder(mdm, n) / atr
+    dx = 100 * (pdi - mdi).abs() / (pdi + mdi).replace(0, np.nan)
+    return _wilder(dx.fillna(0), n)
+
+
+def _stoch(df: pd.DataFrame, periods: int, k_smooth: int, d_smooth: int) -> tuple[pd.Series, pd.Series]:
+    """AmiBroker StochK(periods, k_smooth) / StochD(periods, k_smooth, d_smooth): slow %K and its moving average."""
+    llv = df["low"].rolling(periods).min()
+    hhv = df["high"].rolling(periods).max()
+    k = 100 * (df["close"] - llv).rolling(k_smooth).sum() / (hhv - llv).rolling(k_smooth).sum().replace(0, np.nan)
+    return k, k.rolling(d_smooth).mean()
+
+
+def _ratio(a, b) -> np.ndarray:
+    """a / b, NaN where b is 0 or missing (a zero-volume bar never counts as a volume surge)."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(b > 0, a / b, np.nan)
 
 
 class ConsolidatedMa(Strategy):
-    """Breakout from a tight bundle of EMAs (the "consolidated MA" / "superketat" setup).
+    """The "superketat" screen (AmiBroker AFL `consolidatedma`, v17feb21): price riding just above a tight bundle
+    of short moving averages, with a volume surge and enough liquidity.
 
-    The EMA 10, 20, 50, 100 and 200 are "consolidated" on a bar when the gap between the highest and the lowest
-    of them is at most `tightness_pct` of the close. Once that has held for `min_squeeze_bars` consecutive bars,
-    a close above the highest EMA (coming from at or below it on the previous bar) is the signal, provided the
-    bar's volume is at least `volume_mult` x the average of the previous `volume_window` bars (0 disables the
-    volume condition). Nothing fires before all EMAs have had `max(EMA_PERIODS)` bars of warm-up.
-
-    Exit on the first of: `max_hold` bars held, or, with `use_stop`, a close below the lowest EMA at signal time
-    (the bundle has failed as support). Long-only.
+    Per bar (C close, V volume in shares, MAn simple moving averages of the close, dMAn = (MAn - C) / C * 100):
+      vok       = volume surge -- any of V/V[-1] + V[-1]/V[-2], (V[-1] + V) / MA(V,60), MA(V,3)/MA(V,60),
+                  MA(V,5)/MA(V,60), MA(V,10)/MA(V,60), MA(V,30)/MA(V,90) above `volume_ratio` (2) -- AND
+                  traded value C*V today + yesterday above `min_value_2d` (Rp 1 M);
+      a         = C > L, (C > MA3 or MA3 rising), (C > MA5 or MA5 rising), C > MA10, C > MA20, and C within
+                  `near_ma_pct` (5%) above at least one of MA3/5/10/20;
+      ii        = momentum score from MACD(12,26,9), slow stochastic (15,3,3) and ADX(13) (see `_score`);
+      bullish   = C not at 50 (IDX's old floor price), C*V > `min_value` (Rp 50 jt), (ii > 0 or ii - ii[-1] >= -1), a;
+      safebull  = bullish and C above MA3/5/10/20 with TMA20 = mean(dMA3, dMA5, dMA10, dMA20) > -`max_ma_distance_pct`
+                  (3), or above MA3..MA50 with TMA50 = mean(dMA3..dMA50) > -`max_ma_distance_pct`;
+      safemsp   = stochastic %K rising and crossing over %D, and MACD rising and crossing over its signal, on the same
+                  bar, with C at most `max_ma_distance_pct` above MA3 (-3 < dMA3 < 0);
+      signal    = vok and (safebull or safemsp)   -- the AFL `Filter`.
+    Entry on the first signal bar while flat. Exit on the first of: with `use_stop`, a close below the cut loss
+    (signal close - `stop_pct`, the AFL's "3%CL" column), or `max_hold` bars held. Long-only.
+    Nothing fires during the first `WARM` bars (MA(V,90) and the MACD/ADX EMAs need them).
     """
 
     name = "consolidated_ma"
-    price_keys = {"stop": None, "ema_top": None, "ema_bottom": None}
+    price_keys = {"stop": None}
+    WARM = 100
 
     class Params(BaseModel):
-        tightness_pct: float = Field(3.0, gt=0, le=50)
-        min_squeeze_bars: int = Field(5, ge=1, le=500)
-        volume_mult: float = Field(1.5, ge=0, le=20)
-        volume_window: int = Field(20, ge=1, le=500)
+        volume_ratio: float = Field(2.0, ge=0, le=50)
+        min_value_2d: float = Field(1e9, ge=0)
+        min_value: float = Field(50e6, ge=0)
+        near_ma_pct: float = Field(5.0, gt=0, le=50)
+        max_ma_distance_pct: float = Field(3.0, gt=0, le=50)
+        stop_pct: float = Field(3.0, gt=0, le=50)
         max_hold: int = Field(60, ge=1, le=1000)
         use_stop: bool = True
 
+    @staticmethod
+    def _score(df: pd.DataFrame) -> dict[str, np.ndarray]:
+        """The AFL's `ii` momentum score plus the MACD/stochastic crosses that make up `msp`."""
+        m_line, s_line = _macd(df["close"], 12, 26, 9)
+        m, s = m_line.to_numpy(), s_line.to_numpy()
+        k_ser, d_ser = _stoch(df, 15, 3, 3)
+        k, d = k_ser.to_numpy(), d_ser.to_numpy()
+        adx = _adx(df, 13)
+        adx_up = (adx > adx.ewm(span=2, adjust=False).mean()).to_numpy()
+        prev = lambda x: np.concatenate([[np.nan], x[:-1]])
+        mup, mdn, sup, sdn = m > prev(m), m < prev(m), s > prev(s), s < prev(s)
+        ms = m - s
+        msup, msdn = ms > prev(ms), ms < prev(ms)
+        kup, kdn = k > prev(k), k < prev(k)
+        mid = (k > 20) & (k < 80)
+        ku = 1.0 * ((k > d) & mid) + 2.0 * ((k > 80) & adx_up & sup)     # ku1 + ku2 + ku3
+        kd = 1.0 * ((k < d) & mid) + 2.0 * ((k < 20) & adx_up & sdn)     # kd1 + kd2 + kd3
+        cross_up, cross_dn = _cross(m, s), _cross(s, m)
+        f = lambda x: x.astype(float)  # bool + bool is OR in numpy: count each condition as 0/1
+        ii = (f(m > s) + f(mup) + f(sup) + 2.0 * msup + ku + f(cross_up)
+              - kd - f(mdn) - f(sdn) - f(m < s) - 2.0 * msdn - f(cross_dn))
+        msp = kup & _cross(k, d) & mup & cross_up
+        return {"ii": ii, "msp": msp}
+
+    def _conditions(self, df: pd.DataFrame) -> dict[str, np.ndarray]:
+        p = self.params
+        c, low = df["close"], df["low"]
+        C, L = c.to_numpy(dtype=float), low.to_numpy(dtype=float)
+        V = df["volume"].astype(float)
+        v = V.to_numpy()
+        vma = lambda n: V.rolling(n).mean().to_numpy()
+        v1, v2 = np.roll(v, 1), np.roll(v, 2)
+        v1[:1], v2[:2] = np.nan, np.nan
+        ratios = np.column_stack([
+            _ratio(v, v1) + _ratio(v1, v2),           # vv1
+            _ratio(v1 + v, vma(60)),                  # Vma60
+            _ratio(vma(3), vma(60)), _ratio(vma(5), vma(60)), _ratio(vma(10), vma(60)),
+            _ratio(vma(30), vma(90)),
+        ])
+        with np.errstate(invalid="ignore"):
+            vol_peak = np.nanmax(np.where(np.isnan(ratios), -np.inf, ratios), axis=1)
+        value = C * v
+        value_2d = value + np.concatenate([[np.nan], value[:-1]])
+        vok = (vol_peak > p.volume_ratio) & (value_2d > p.min_value_2d)
+
+        ma = {n: c.rolling(n).mean().to_numpy() for n in MA_PERIODS}
+        rising = {n: ma[n] > np.concatenate([[np.nan], ma[n][:-1]]) for n in (3, 5)}
+        dma = {n: (ma[n] - C) / C * 100 for n in MA_PERIODS}
+        near = 1 + p.near_ma_pct / 100
+        a = ((C > L) & ((C > ma[3]) | rising[3]) & ((C > ma[5]) | rising[5]) & (C > ma[10]) & (C > ma[20])
+             & ((C < near * ma[3]) | (C < near * ma[5]) | (C < near * ma[10]) | (C < near * ma[20])))
+        tma20 = (dma[3] + dma[5] + dma[10] + dma[20]) / 4
+        tma50 = (dma[3] + dma[5] + dma[10] + dma[20] + dma[50]) / 5
+
+        sc = self._score(df)
+        ii = sc["ii"]
+        ii_change = ii - np.concatenate([[np.nan], ii[:-1]])
+        not_floor = (C > 51) | (C < 49.9999999)
+        bullish = not_floor & (value > p.min_value) & ((ii > 0) | (ii_change >= -1)) & a
+        above20 = (C > ma[3]) & (C > ma[5]) & (C > ma[10]) & (C > ma[20])
+        lim = -p.max_ma_distance_pct
+        safebull = bullish & (((tma20 > lim) & above20) | ((tma50 > lim) & above20 & (C > ma[50])))
+        safemsp = sc["msp"] & (dma[3] > lim) & (dma[3] < 0)
+        signal = vok & (safebull | safemsp)
+        signal[: self.WARM] = False
+        return {"signal": signal, "safebull": safebull, "safemsp": safemsp, "vol_peak": vol_peak,
+                "value_2d": value_2d, "tma20": tma20, "tma50": tma50, "dma3": dma[3], "ii": ii,
+                "ii_change": ii_change}
+
     def _run(self, df) -> tuple[np.ndarray, list[dict]]:
         p = self.params
-        close, vol = df["close"].to_numpy(), df["volume"].to_numpy(dtype=float)
-        emas = np.column_stack([df["close"].ewm(span=k, adjust=False).mean().to_numpy() for k in EMA_PERIODS])
-        top, bot = emas.max(axis=1), emas.min(axis=1)
-        spread = (top - bot) / close
-        tight = spread <= p.tightness_pct / 100
-        vol_avg = pd.Series(vol).rolling(p.volume_window).mean().shift(1).to_numpy()  # previous bars only
-        warm = max(EMA_PERIODS)
+        close = df["close"].to_numpy(dtype=float)
+        cond = self._conditions(df)
+        sig = cond["signal"]
+        num = lambda x: None if not np.isfinite(x) else float(x)
 
         n = len(df)
         out = np.zeros(n)
         setups: list[dict] = []
-        pos, entry_bar, stop, run = 0.0, -1, np.nan, 0  # run = consecutive tight bars ending at t-1
+        pos, entry_bar, stop = 0.0, -1, np.nan
         for t in range(n):
             exited = False
             if pos == 1.0 and t > entry_bar:
@@ -293,17 +411,17 @@ class ConsolidatedMa(Strategy):
                     pos, exited = 0.0, True
                     setups[-1].update(exit_bar=t, exit_reason=reason)
 
-            if (pos == 0.0 and not exited and t >= warm and run >= p.min_squeeze_bars
-                    and close[t] > top[t] and close[t - 1] <= top[t - 1]):
-                ratio = vol[t] / vol_avg[t] if vol_avg[t] > 0 else np.nan
-                if p.volume_mult == 0 or ratio >= p.volume_mult:
-                    pos, entry_bar, stop = 1.0, t, float(bot[t])
-                    setups.append({"entry_bar": t, "exit_bar": None, "exit_reason": None, "stop": stop,
-                                   "detail": {"squeeze_start_bar": t - run, "squeeze_bars": run,
-                                              "spread_pct": float(spread[t - 1] * 100),
-                                              "volume_ratio": None if np.isnan(ratio) else float(ratio),
-                                              "ema_top": float(top[t]), "ema_bottom": float(bot[t])}})
-            run = run + 1 if tight[t] else 0
+            if pos == 0.0 and not exited and sig[t]:
+                trigger = ("both" if cond["safebull"][t] and cond["safemsp"][t] else
+                           "safebull" if cond["safebull"][t] else "safemsp")
+                pos, entry_bar, stop = 1.0, t, float(close[t] * (1 - p.stop_pct / 100))
+                setups.append({"entry_bar": t, "exit_bar": None, "exit_reason": None, "stop": stop,
+                               "detail": {"trigger": trigger,
+                                          "volume_ratio": num(cond["vol_peak"][t]),
+                                          "value_2d": num(cond["value_2d"][t]),
+                                          "tma20": num(cond["tma20"][t]), "tma50": num(cond["tma50"][t]),
+                                          "dma3": num(cond["dma3"][t]),
+                                          "ii": num(cond["ii"][t]), "ii_change": num(cond["ii_change"][t])}})
             out[t] = pos
         return out, setups
 
@@ -315,7 +433,7 @@ class ConsolidatedMa(Strategy):
         return self._run(df)[1]
 
     def indicators(self, df):
-        return {f"ema{k}": df["close"].ewm(span=k, adjust=False).mean() for k in EMA_PERIODS}
+        return {f"ma{k}": df["close"].rolling(k).mean() for k in MA_PERIODS}
 
 
 class StoppingVolume(Strategy):

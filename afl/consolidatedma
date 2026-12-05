@@ -1,0 +1,159 @@
+
+//v17feb21
+//devinisi--------------------------------------------------------------------------------------------------------------------------
+//AddRankColumn();
+cutloss = (C*0.97);
+rang=(H-L)/C *100;
+vv1=(V/Ref(v,-1) + (Ref(v,-1)/Ref(V,-2)));
+Vma60=(ref(v,-1)+V)/MA(V,60);
+V3MA60=MA(V,3)/MA(V,60);
+V5MA60=MA(V,5)/MA(V,60);
+V10MA60=MA(V,10)/MA(V,60);
+V30MA90=MA(V,30)/MA(V,90);
+rp=V*C/1000000;
+Vok= (vv1>2 OR Vma60>2 OR V3MA60 >2 OR V5MA60 >2 OR v10ma60 > 2 or V30MA90>2 ) AND (rp + Ref (rp,-1))>1000;
+pct = (C - Ref(C,-1))/Ref(C,-1) * 100;
+//Nbsa nbss
+
+ma3=MA (C,3);
+ma5=MA (C,5);
+ma10=MA (C,10);
+ma20=MA (C,20);
+ma50=MA (C,50);
+ma100=MA (C,100);
+MA150=MA(C,150);
+ma200=MA (C,200);
+ma400=MA (C,400);
+
+ema3=EMA (C,3);
+ema5=EMA (C,5);
+ema10=EMA (C,10);
+ema20=EMA (C,20);
+ema50=EMA (C,50);
+ema150=EMA (C,150);
+ema200=EMA (C,200);
+
+bbt= BBandTop( C, 20, 2 );
+bbb= BBandBot( C, 20, 2 );
+
+/////////////indicators///////
+m=MACD(12,26);
+s=Signal(12,26,9);
+
+mup=(m>Ref (m,-1));
+mdn=(m<Ref (m,-1));
+sup=(s>Ref(s,-1));
+sdn=(s<Ref(s,-1));
+ms=m-s;
+msup=(ms>Ref (ms,-1));
+msdn = (ms<Ref (ms,-1));
+
+ADXama=ADX(13) > EMA (ADX(13),2);
+ADXbma=ADX(13) < EMA (ADX(13),2);
+adp=PDI(13);
+adn=MDI(13);
+
+k5		=	StochK(15,3);
+d5		=	StochD (15,3,3);
+
+ku1 =  0.5*(k5>d5  AND k5>20 AND k5<80) ;
+ku2 =  0.5*(k5>d5  AND  k5<80 AND k5>20) ;
+ku3 = 2*(k5>80  AND ADXama AND sup );
+kup = k5>Ref (k5,-1);
+kdn = k5<Ref (k5,-1);
+
+kd1 = 0.5*(k5<d5  AND k5<80 AND k5>20); 
+kd2 =0.5*(k5<d5 AND k5>20 AND k5<80 ) ;
+kd3=2*(k5<20  AND ADXama AND sdn) ;
+dup = d5>Ref (d5,1);
+ddn = d5<Ref (d5,1);
+
+
+msp=(kup AND Cross (k5,d5) AND mup AND Cross (m,s));
+msm=(kdn AND Cross (d5,k5) AND mdn AND Cross (s,m));
+
+
+ii= (m>s) +mup +sup + (2*msup)
+ +ku1 +ku2+ku3 +Cross (m,s)
+ - kd1-kd2-kd3
+ - mdn -sdn- (m<s) -(2*msdn) - Cross (s,m);
+iiy = Ref (ii,-1);
+is= ii-iiy;
+mai5= MA(ii,5);
+//////DISTANCE FROM PRICE////////
+dma3=(MA3- C)/C*100;
+dma5=(MA5- C)/C*100;
+dma10=(MA10- C)/C*100;
+dma20=(MA20- C)/C*100;
+dma50=(MA50- C)/C*100;
+dma100=(MA100- C)/C*100;
+dma200=(MA200- C)/C*100;
+dma400=(MA400- C)/C*100;
+Clrbbt=(bbt-C)/C*100;
+Clrbbb=(bbb-c)/C*100;
+
+
+
+
+///special condition////////
+a=C>L AND (C>ma3 OR (ma3>Ref(ma3,-1))) AND (C>ma5 OR (ma5>Ref(ma5,-1))) AND C>ma10 AND C>ma20 AND (C<1.05*ma3 OR C<1.05*ma5 OR C<1.05*ma10 or C<1.05*ma20);
+b=C<H AND (C<ma3 OR (ma3<Ref(ma3,-1))) AND (C<ma5 OR (ma5<Ref(ma5,-1))) AND C<ma10 AND C<ma20 AND (C>1.05*ma3 OR C>1.05*ma5 OR C>1.05*ma10 or C>.05*ma20);
+TMA20= (dma3+dma5+dma10+dma20)/4;
+TMA50=(dma3+dma5+dma10+dma20+dma50)/5;
+
+
+
+///////////////////table/////////////////
+
+addColumn (C,"Close", 1.2);		
+addColumn (pct,"chg", 1.2,  IIf(pct>0, colorblue, colororange ) );
+AddColumn(Rp, "value", 1.0 ,  IIf(c>Ref(C,-1), colorBlue, colorRed ));		
+AddColumn(rang, "rng", 1.2   );
+AddColumn(iiy, "iiy", 1.0 ,  IIf(ii >iiy, colorBlue, IIf (iiy>ii, colorRed, colorblack )) );
+AddColumn(ii, "ii", 1.0 ,   IIf(ii >iiy, colorBlue, IIf (iiy>ii, colorRed, colorblack )) );
+AddColumn(is, "is", 1.0 ,   IIf(ii >iiy, colorBlue, IIf (iiy>ii, colorRed, colorblack )) );
+
+AddTextColumn(
+WriteIf (msp == 1,"MS+",
+WriteIf(msm == 1,"MS-",
+WriteIf(mup AND Cross (m,s)== 1,"M+",
+WriteIf(mdn AND Cross (s,m)== 1,"M-",
+WriteIf(kup AND Cross (k5,d5)== 1,"S+",
+WriteIf(kdn AND Cross (d5,k5)== 1,"S-",
+"")))))),  "MS",1.0, IIf(((Cross (m,s)>0)  ) , colorBrightGreen, IIf((Cross (s,m) >0)  ,  colorred, COLORBLACK  )));
+AddColumn (vv1 ,"v/v1",1.2, IIf( (vv1>=1.1), colorBlue, colorblack ));
+AddColumn(vma60, "v/60", 1.2 ,  IIf( (vma60>=1.1), colorBlue, colorblack ));
+AddColumn(v10ma60, "v10/60", 1.3 ,  IIf( (v10ma60>=2), colorBlue, colorblack ));
+AddColumn(v30ma90, "v30/90", 1.3 ,  IIf( (v10ma60>=2), colorBlue, colorblack ));
+AddTextColumn(
+WriteIf(a> 0,"a",
+WriteIf(b> 0,"b",
+"")), "MA",1.0, IIf(a >0, colorBrightGreen, IIf(b>0,  colorred,COLORBLACK  )));
+
+AddColumn(clrbbb,"bbb", 1.1 , IIf(bbb<=C, colorBlue, IIf (bbb>C, colorRed,colorBlack ) ));
+AddColumn(clrbbt,"bbt", 1.1 , IIf(bbt<=C, colorBlue, IIf (bbt>C, colorRed,colorBlack ) ));
+
+AddColumn(tma20,"TMA20", 1.1 , IIf(TMA20<=3, colorBlue, IIf (tMA20>3, colorRed,colorBlack ) ));
+AddColumn(tma50,"TMA50", 1.1 , IIf(TMA50<=3, colorBlue, IIf (tMA50>3, colorRed,colorBlack ) ));
+AddColumn(DMA3,"Ma3", 1.1 , IIf(MA3<=C, colorBlue, IIf (MA3>C, colorRed,colorBlack ) ));
+AddColumn(DMA5,"Ma5", 1.1 , IIf(MA5<=C, colorBlue, IIf (MA5>C, colorRed,colorBlack ) ));
+AddColumn(DMA10,"Ma10", 1.1 , IIf(MA10<=C, colorBlue, IIf (MA10>C, colorRed,colorBlack ) ));
+AddColumn(DMA20,"Ma20", 1.1 , IIf(MA20<=C, colorBlue, IIf (MA20>C, colorRed,colorBlack ) ));
+AddColumn(DMA50,"Ma50", 1.1 , IIf(MA50<=C, colorBlue, IIf (MA50>C, colorRed,colorBlack ) ));
+AddColumn(DMA100,"MA100", 1.1 , IIf(MA100<=C, colorBlue, IIf (MA100>C, colorRed,colorBlack ) ));
+AddColumn(DMA200,"Ma200", 1.1 , IIf(MA200<=C, colorBlue, IIf (MA200>C, colorRed,colorBlack ) ));
+AddColumn(DMA400,"Ma400", 1.1 , IIf(MA400<=C, colorBlue, IIf (MA400>C, colorRed,colorBlack ) ));
+AddColumn( 1000000/C/100, "?lot/1jt" );
+AddColumn(V/100, "lot", 1.0 ,  IIf(pct>0, colorblue, colorred ) );
+AddColumn(Cutloss, "3%CL", 1.0  );
+
+
+arb=Ref  (C,-1)*0.935;
+bullish= (C>51 or C<49.9999999) AND rp>50 AND (ii>0 or Is>=-1) AND a>0  ;
+safebull =  bullish AND  ((tma20>-3 AND C>ma3 AND C>ma5 AND C>ma10 AND C>ma20) OR (tma50>-3 AND C>ma3 AND C>ma5 AND C>ma10 AND C>ma20 AND C>ma50));
+safemsp = msp AND (dma3>-3 AND dma3<0);
+superketat=vok AND (safebull OR safemsp) ;
+Filter= vok AND (safebull OR safemsp) ;
+
+Buy = Cross (ii,mai5);
+Sell= Cross(mai5,C);

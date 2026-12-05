@@ -52,44 +52,50 @@ def test_screener_defaults_to_every_setup():
 
 # ---------- consolidated_ma ----------
 
-def _squeeze_df(breakout_vol=3000.0, n_flat=260):
-    """Flat at 100 (EMAs converge, volume 1000), then a 6% breakout bar on `breakout_vol`, then drifting up."""
-    closes = np.concatenate([np.full(n_flat, 100.0), [106.0], np.linspace(106.5, 112, 30)])
-    df = make_df(closes)
-    df["volume"] = 1000.0
-    df.iloc[n_flat, df.columns.get_loc("volume")] = breakout_vol
+def _superketat_df(surge_vol=3e7, n=300, surge_bar=250, vol=1e7):
+    """Steady climb 100 -> 130 (close just above its MA3..MA50), 10 M shares a day (~Rp 1 M), and one volume surge."""
+    df = make_df(np.linspace(100, 130, n))
+    df["volume"] = vol
+    df.iloc[surge_bar, df.columns.get_loc("volume")] = surge_vol
     return df
 
 
-def test_consolidated_ma_fires_on_breakout_from_tight_bundle_with_volume():
-    df = _squeeze_df()
+def test_consolidated_ma_fires_on_volume_surge_above_tight_mas():
+    df = _superketat_df()
     strat = get_strategy("consolidated_ma")
     sig = strat.signals(df).to_numpy()
     (setup,) = strat.scan(df)
-    assert setup["entry_bar"] == 260 == int(np.argmax(sig > 0))
+    assert setup["entry_bar"] == 250 == int(np.argmax(sig > 0))
     d = setup["detail"]
-    assert d["spread_pct"] < 3 and d["squeeze_bars"] >= 5 and d["volume_ratio"] == pytest.approx(3.0)
-    assert d["ema_bottom"] <= setup["stop"] <= d["ema_top"] <= 106
-    assert setup["exit_bar"] is None and sig[260:].all()     # still held at the end (max_hold 60 not reached)
+    assert d["trigger"] == "safebull" and d["volume_ratio"] == pytest.approx(4.0)   # V/V[-1] + V[-1]/V[-2] = 3 + 1
+    assert -3 < d["tma20"] < 0 and d["value_2d"] > 1e9
+    assert setup["stop"] == pytest.approx(df["close"].iloc[250] * 0.97)            # the AFL's 3% cut loss
+    assert setup["exit_bar"] is None and sig[250:].all()
 
 
-def test_consolidated_ma_volume_filter_and_warmup():
-    quiet = _squeeze_df(breakout_vol=1000.0)                    # breakout without volume: no signal
-    assert not get_strategy("consolidated_ma").signals(quiet).any()
-    assert get_strategy("consolidated_ma", volume_mult=0).signals(quiet).to_numpy()[260] == 1
-    early = _squeeze_df(n_flat=150)                               # EMAs not warmed up (need 200 bars): no signal
-    assert not get_strategy("consolidated_ma").signals(early).any()
+def test_consolidated_ma_needs_volume_surge_liquidity_and_warmup():
+    assert not get_strategy("consolidated_ma").signals(_superketat_df(surge_vol=1e7)).any()        # no surge
+    assert not get_strategy("consolidated_ma").signals(_superketat_df(vol=1e5, surge_vol=3e5)).any()  # too illiquid
+    assert get_strategy("consolidated_ma", min_value_2d=0, min_value=0).signals(_superketat_df(vol=1e5, surge_vol=3e5)).to_numpy()[250] == 1
+    assert not get_strategy("consolidated_ma").signals(_superketat_df(n=120, surge_bar=90)).any()  # inside warm-up
+
+
+def test_consolidated_ma_rejects_price_far_above_mas():
+    closes = np.linspace(100, 130, 300)
+    closes[250:] *= 1.08                                            # gaps 8% above its MAs on the surge bar
+    df = make_df(closes); df["volume"] = 1e7; df.iloc[250, df.columns.get_loc("volume")] = 3e7
+    assert not get_strategy("consolidated_ma").signals(df).to_numpy()[250]
 
 
 def test_consolidated_ma_exits_on_stop_and_max_hold():
-    df = _squeeze_df()
+    df = _superketat_df()
     closes = df["close"].to_numpy().copy()
-    closes[265:] = 95.0                                           # falls back through the bundle
+    closes[265:] = closes[250] * 0.95                               # 5% under the signal close
     crash = make_df(closes); crash["volume"] = df["volume"].to_numpy()
-    (s,) = get_strategy("consolidated_ma").scan(crash)
+    s = get_strategy("consolidated_ma").scan(crash)[0]
     assert (s["exit_bar"], s["exit_reason"]) == (265, "stop")
-    (s,) = get_strategy("consolidated_ma", use_stop=False, max_hold=10).scan(crash)
-    assert (s["exit_bar"], s["exit_reason"]) == (270, "max_hold")
+    s = get_strategy("consolidated_ma", use_stop=False, max_hold=10).scan(crash)[0]
+    assert (s["exit_bar"], s["exit_reason"]) == (260, "max_hold")
 
 
 # ---------- stopping_volume ----------
@@ -214,9 +220,9 @@ def test_rows_carry_plan_and_chart():
     # an exited setup has no plan
     out = screen({"DIV": make_df(_div_closes())}, {"bullish_divergence": {"max_hold": 5}}, recent_bars=100, min_bars=50)
     assert out["setups"]["bullish_divergence"]["results"][0]["plan"] is None
-    # consolidated_ma charts carry the five EMAs
+    # consolidated_ma charts carry MA3..MA50
     df = make_df(np.linspace(100, 150, 300))
     out = screen({"X": df}, {"consolidated_ma": {}})
     assert out["setups"]["consolidated_ma"]["results"] == []  # no setup, but indicators are exercised via strategy
     from btengine.strategies import get_strategy
-    assert set(get_strategy("consolidated_ma").indicators(df)) == {"ema10", "ema20", "ema50", "ema100", "ema200"}
+    assert set(get_strategy("consolidated_ma").indicators(df)) == {"ma3", "ma5", "ma10", "ma20", "ma50"}

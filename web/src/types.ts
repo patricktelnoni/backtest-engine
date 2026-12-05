@@ -86,7 +86,7 @@ export interface ChartData {
   low: number[];
   /** Shares traded per bar; absent in result files written before volume was added. */
   volume?: (number | null)[];
-  /** Indicator series aligned with `t`: ema10..ema200 for consolidated_ma, rsi + macd/macd_signal/macd_hist for
+  /** Indicator series aligned with `t`: ma3..ma50 (simple MAs) for consolidated_ma, rsi + macd/macd_signal/macd_hist for
    *  bullish_divergence, ema<trend_ema> for stopping_volume. */
   series: Record<string, (number | null)[]>;
 }

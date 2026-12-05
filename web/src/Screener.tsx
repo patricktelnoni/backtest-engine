@@ -58,13 +58,16 @@ const SETUPS: Record<string, { title: string; rule: string; stopLabel: string; d
   },
   consolidated_ma: {
     title: "Consolidated MA",
-    rule: "EMA 10/20/50/100/200 merapat (rentang ≤ tightness_pct dari close) selama ≥ min_squeeze_bars bar, lalu close menembus di atas EMA tertinggi dengan volume ≥ volume_mult × rata-rata. Stop = EMA terendah saat sinyal.",
-    stopLabel: "EMA terendah",
+    rule: "Rule AFL \"superketat\": lonjakan volume (salah satu rasio volume > 2: V/V-1 + V-1/V-2, (V-1+V)/MA60, MA3/5/10 volume ÷ MA60, MA30 ÷ MA90) dengan nilai transaksi 2 hari > Rp 1 M, dan salah satu dari: (a) safebull — close di atas MA3/5/10/20 dan ≤ 5% di atas salah satunya, rata-rata jarak close ke MA3–MA20 (atau MA3–MA50) < 3%, nilai transaksi > Rp 50 jt, skor momentum ii > 0 atau tidak turun lebih dari 1; (b) safemsp — stochastic %K dan MACD sama-sama cross up hari ini dengan close ≤ 3% di atas MA3. Stop = close sinyal − 3% (cut loss 3%).",
+    stopLabel: "close sinyal − 3%",
     detail: {
       stop: ["Stop", (v) => price(Number(v))],
-      squeeze_start_date: ["Rapat sejak", String], squeeze_bars: ["bar", String],
-      spread_pct: ["Rentang EMA", (v) => `${Number(v).toFixed(2)}%`], volume_ratio: ["Volume", (v) => `${Number(v).toFixed(1)}×`],
-      ema_top: ["EMA atas", (v) => price(Number(v))], ema_bottom: ["EMA bawah", (v) => price(Number(v))],
+      trigger: ["Pemicu", (v) => ({ safebull: "safebull", safemsp: "safemsp (MACD + stoch cross)", both: "safebull + safemsp" }[String(v)] ?? String(v))],
+      volume_ratio: ["Rasio volume", (v) => `${Number(v).toFixed(1)}×`],
+      value_2d: ["Nilai 2 hari", (v) => `Rp ${(Number(v) / 1e9).toFixed(1)} M`],
+      tma20: ["TMA20", (v) => `${Number(v).toFixed(2)}%`], tma50: ["TMA50", (v) => `${Number(v).toFixed(2)}%`],
+      dma3: ["Jarak MA3", (v) => `${Number(v).toFixed(2)}%`],
+      ii: ["ii", (v) => Number(v).toFixed(1)], ii_change: ["Δii", (v) => Number(v).toFixed(1)],
     },
   },
   stopping_volume: {
@@ -202,7 +205,7 @@ function ChartPanel({ r, setup, gen }: { r: ScreenerRow; setup: string; gen: str
       ) : <ChartLoading />}
       <p className="hint">
         Area entry = rentang antara close bar sinyal dan close terakhir (tidak di bawah stop); R dihitung dari tengah area.
-        Stop loss = {SETUPS[setup]?.stopLabel ?? "level invalidasi setup"}{setup === "consolidated_ma" ? " saat sinyal" : ""} dikurangi 0,5%, dibulatkan ke fraksi harga.
+        Stop loss = {SETUPS[setup]?.stopLabel ?? "level invalidasi setup"} dikurangi 0,5%, dibulatkan ke fraksi harga.
         TP1 = entry + 2R, TP2 = entry + 3R. Bukan rekomendasi.
         {paidOut(r) > 0 && (
           <> Sejak sinyal ada dividen {(paidOut(r) * 100).toFixed(1)}%: harga historis (sinyal, low, candle) adalah harga transaksi

@@ -5,7 +5,9 @@ import { AXIS_TICK, axisFormatter, ChartLegend, ChartTooltip, CURSOR, GRID, seri
 import { price } from "./format";
 import type { ChartData, ScreenerRow } from "./types";
 
-const EMA_LABEL: Record<string, string> = { ema10: "EMA 10", ema20: "EMA 20", ema50: "EMA 50", ema100: "EMA 100", ema200: "EMA 200" };
+/** Moving-average series drawn on the price pane: emaN or maN (simple), labelled "EMA N" / "MA N". */
+const isMa = (k: string) => /^e?ma\d+$/.test(k);
+const maLabel = (k: string) => k.replace(/^(e?ma)(\d+)$/, (_, kind: string, n: string) => `${kind.toUpperCase()} ${n}`);
 const PLAN = { entry: "var(--accent)", stop: "var(--bad)", tp: "var(--good)" };
 const UP = "var(--good)", DOWN = "var(--bad)";
 
@@ -60,7 +62,7 @@ function CandleTooltip({ active, payload, label, emaKeys }: {
       {emaKeys.map((k, i) => c[k] != null && (
         <div key={k} className="tip-row">
           <span className="swatch" style={{ background: seriesColor(i + 1) }} aria-hidden="true" />
-          <span className="tip-name">{EMA_LABEL[k] ?? k}</span><span className="tip-val">{price(Number(c[k]))}</span>
+          <span className="tip-name">{maLabel(k)}</span><span className="tip-val">{price(Number(c[k]))}</span>
         </div>
       ))}
     </div>
@@ -69,7 +71,7 @@ function CandleTooltip({ active, payload, label, emaKeys }: {
 
 /** Candlesticks with the setup's overlays: indicator lines, signal bar, divergence lows, entry area, SL and TPs. */
 export default function ScreenerChart({ r, chart: c }: { r: ScreenerRow; chart: ChartData }) {
-  const emaKeys = Object.keys(c.series ?? {}).filter((k) => k.startsWith("ema"));
+  const emaKeys = Object.keys(c.series ?? {}).filter(isMa);
   const rsi = c.series.rsi;
   const macd = c.series.macd;
   const rows: Candle[] = c.t.map((t, i) => {
@@ -97,7 +99,7 @@ export default function ScreenerChart({ r, chart: c }: { r: ScreenerRow; chart: 
   const lows = (k: "first" | "second") => (k === "first" ? d.first_low_date : d.second_low_date);
   const legend = [
     { label: "Candle (naik kosong, turun isi)", color: "var(--text-2)" },
-    ...emaKeys.map((k, i) => ({ label: EMA_LABEL[k] ?? k, color: seriesColor(i + 1) })),
+    ...emaKeys.map((k, i) => ({ label: maLabel(k), color: seriesColor(i + 1) })),
     ...(hasVolume ? [{ label: "Volume", color: "var(--muted)" }] : []),
     ...(p ? [{ label: "Area entry", color: PLAN.entry }, { label: "Stop loss", color: PLAN.stop, dashed: true }, { label: "TP 2R / 3R", color: PLAN.tp, dashed: true }] : []),
   ];
@@ -119,7 +121,7 @@ export default function ScreenerChart({ r, chart: c }: { r: ScreenerRow; chart: 
           {r.exit_date && inWindow(r.exit_date) && <ReferenceLine x={r.exit_date} stroke="var(--muted)" strokeDasharray="3 3" label={{ value: "keluar", position: "top", fill: "var(--muted)", fontSize: 11 }} />}
           <Bar dataKey="range" name="OHLC" shape={<CandleShape />} isAnimationActive={false} />
           {emaKeys.map((k, i) => (
-            <Line key={k} dataKey={k} name={EMA_LABEL[k] ?? k} stroke={seriesColor(i + 1)} strokeWidth={1.25} dot={false} isAnimationActive={false} connectNulls />
+            <Line key={k} dataKey={k} name={maLabel(k)} stroke={seriesColor(i + 1)} strokeWidth={1.25} dot={false} isAnimationActive={false} connectNulls />
           ))}
           {typeof d.first_low_date === "string" && inWindow(d.first_low_date) && (
             <ReferenceDot x={d.first_low_date} y={Number(d.first_low)} r={5} fill={PLAN.stop} stroke="var(--surface)" strokeWidth={2} />
