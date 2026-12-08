@@ -72,7 +72,8 @@ async function check<T>(res: Response): Promise<T> {
       const body = await res.json();
       if (typeof body.detail === "string") msg = body.detail;
     } catch {
-      /* non-JSON error body */
+      /* non-JSON error body: an error page from nginx, e.g. its per-IP rate limit */
+      if (res.status === 429) msg = "Terlalu banyak permintaan dalam waktu singkat. Tunggu sekitar satu menit lalu coba lagi.";
     }
     throw new Error(msg);
   }
