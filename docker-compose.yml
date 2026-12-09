@@ -1,0 +1,90 @@
+# Docker deployment: the whole platform on any VPS with Docker (see "Docker" in README.md).
+#
+#   cp .env.example .env            # adjust the domain / port
+#   docker compose up -d --build    # behind the host's own nginx/TLS (deploy/docker/host-nginx.conf)
+#   docker compose --profile tls up -d --build   # or: Caddy in front, automatic HTTPS (dedicated VPS)
+#   docker compose exec api python manage.py add <username> --generate
+#
+# Services: api (FastAPI), screener (daily + manual screener runs), web (frontend + reverse proxy, rate limits),
+# caddy (optional TLS). All state lives in the `backtest-data` volume: users database + screener data/results.
+
+x-app: &app
+  image: backtest-platform-app:latest
+  restart: unless-stopped
+  volumes:
+    - backtest-data:/data
+
+services:
+  api:
+    <<: *app
+    build:
+      context: .
+      target: app
+    environment:
+      BT_AUTH_DB: /data/auth.db
+      BT_SCREENER_DIR: /data/screener
+      BT_SCREENER_RUNNER: external
+      BT_SCREENER_COOLDOWN_S: ${BT_SCREENER_COOLDOWN_S:-600}
+      TZ: Asia/Jakarta
+      BT_COOKIE_SECURE: ${BT_COOKIE_SECURE:-1}
+      BT_SESSION_IDLE_MINUTES: ${BT_SESSION_IDLE_MINUTES:-60}
+      BT_SESSION_MAX_HOURS: ${BT_SESSION_MAX_HOURS:-12}
+      BT_BACKTEST_THREADS: ${BT_BACKTEST_THREADS:-2}
+      BT_BACKTEST_QUEUE: ${BT_BACKTEST_QUEUE:-8}
+    healthcheck:
+      # Up when an unauthenticated request is rejected with 401, as designed.
+      test: ["CMD", "python", "-c", "import urllib.request,urllib.error,sys\ntry: urllib.request.urlopen('http://127.0.0.1:8001/api/strategies')\nexcept urllib.error.HTTPError as e: sys.exit(e.code != 401)\nsys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  screener:
+    <<: *app
+    pull_policy: never              # built by the api service (same image)
+    command: ["python", "screener_worker.py"]
+    environment:
+      BT_SCREENER_DIR: /data/screener
+      TZ: Asia/Jakarta
+      BT_SCREENER_AT: ${BT_SCREENER_AT:-16:30}
+      BT_SCREENER_RUN_ON_START: ${BT_SCREENER_RUN_ON_START:-1}
+    stop_grace_period: 30s
+
+  web:
+    image: backtest-platform-web:latest
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Keep it on 127.0.0.1 unless nothing else proxies to it: the rate limits trust X-Real-IP from the proxy.
+      - "${BT_HTTP_BIND:-127.0.0.1}:${BT_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BT_DOMAIN: ${BT_DOMAIN:-}          # required for this profile: set it in .env
+    volumes:
+      - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  backtest-data:
+  caddy-data:
+  caddy-config:

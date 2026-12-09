@@ -100,6 +100,47 @@ on a broker chart; the trade plan is in today's prices, and rows flag a dividend
 CSVs carry a `factor` column (adjusted / traded price) for this; caches without it are refetched in full. Today's
 bar is used once the IDX session has closed (the 16:30 run includes it).
 
+## Docker (moving to another server)
+
+The whole platform also runs from [docker-compose.yml](docker-compose.yml) on any VPS with Docker, independent of the
+systemd setup above (which CI/CD keeps deploying to the current server).
+
+| Service | Image | Does |
+| --- | --- | --- |
+| `api` | `Dockerfile` target `app` | FastAPI on uvicorn (1 worker), port 8001 inside the compose network only |
+| `screener` | same image | [api/screener_worker.py](api/screener_worker.py): the daily run (Mon-Fri `BT_SCREENER_AT`, 16:30 WIB, up to 5 min jitter), manual runs from the UI button (`BT_SCREENER_RUNNER=external`: the API writes `run.request`, the worker picks it up within 2 s), and one run at container start |
+| `web` | `Dockerfile` target `web` | nginx: the frontend build, security headers, the same rate limits as `deploy/nginx/backtest.conf`, proxy to `api`; listens on `127.0.0.1:8080` |
+| `caddy` | `caddy:2-alpine`, profile `tls` | optional automatic HTTPS for `BT_DOMAIN` on a VPS where nothing else uses ports 80/443 |
+
+All state (users database `auth.db`, screener data cache and results) is in the `backtest-data` volume.
+
+```bash
+git clone <repo> backtest-platform && cd backtest-platform
+cp .env.example .env                           # domain, port, session and screener settings
+docker compose up -d --build                   # shared VPS: TLS by the host's nginx, see below
+docker compose --profile tls up -d --build     # dedicated VPS: Caddy gets the certificate itself
+docker compose exec api python manage.py add <username> --generate
+docker compose logs -f screener                # screener runs
+```
+
+- **TLS on a shared VPS**: install [deploy/docker/host-nginx.conf](deploy/docker/host-nginx.conf) (replace
+  `example.com`) in the host's nginx instead of `deploy/nginx/backtest.conf`. It only terminates TLS and passes
+  `X-Real-IP`; rate limits key on that, so keep `BT_HTTP_BIND=127.0.0.1` (never publish 8080 to the internet).
+- **HTTPS is required for login** (`Secure` cookies). For a quick local try over `http://localhost:8080` set
+  `BT_COOKIE_SECURE=0` in `.env`.
+- **Update**: `git pull && docker compose up -d --build` (the screener reruns on start, as `deploy.sh` does).
+
+**Moving the data from the current server** (users keep their passwords; the screener cache saves the 5-year
+download). On the old server: `sudo tar -C /var/lib/backtest -czf backtest-data.tgz .`, copy the file over, then on
+the new one (once, before `up`):
+
+```bash
+docker compose build
+docker compose run --rm --no-deps -u 0 -v "$PWD/backtest-data.tgz:/import.tgz:ro" api \
+  sh -c 'tar -xzf /import.tgz -C /data && chown -R app:app /data && chmod 700 /data && rm -f /data/screener/run.request'
+docker compose up -d
+```
+
 ## Authentication
 
 Every `/api/*` endpoint except `POST /api/auth/login` needs a logged-in session. Implementation: [api/auth.py](api/auth.py).

@@ -499,7 +499,7 @@ async def screener_run(session: auth.Session = Depends(auth.current_session)):
                             headers={"Retry-After": str(st["cooldown_s"])})
     os.makedirs(state_dir(), exist_ok=True)
     _write_json(request_path(), {"requested_at": _iso(_utcnow()), "by": session.username})
-    if runner() != "systemd":
+    if runner() not in ("systemd", "external"):  # systemd path unit / Docker screener_worker.py pick it up
         try:
             _spawn_job()
         except OSError as e:

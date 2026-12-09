@@ -1,0 +1,14 @@
+# Optional TLS front for the Docker deployment (docker compose --profile tls): automatic Let's Encrypt
+# certificates for $BT_DOMAIN, HTTP -> HTTPS redirect, and www. -> bare domain. Use it on a VPS where nothing
+# else listens on ports 80/443; on a shared VPS put deploy/docker/host-nginx.conf in the existing nginx instead.
+{$BT_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy web:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+www.{$BT_DOMAIN} {
+	redir https://{$BT_DOMAIN}{uri} permanent
+}
