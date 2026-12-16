@@ -167,6 +167,9 @@ export interface CommodityItem {
   high_52w?: number;
   low_52w?: number;
   spark?: number[];
+  source?: string;               // "Yahoo Finance" | "Bank Dunia (Pink Sheet)"
+  frequency?: "daily" | "monthly";
+  period?: string;               // monthly series: "YYYY-MM" of the price
   stale: boolean;                // last download failed; this is the previous quote
   error: string | null;
 }

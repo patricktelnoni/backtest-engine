@@ -15,17 +15,26 @@ const CHANGES = [
 ] as const;
 
 function when(iso: string): string {
+  // A bare date (daily settlement, no quote time) is shown without a time of day.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { dateStyle: "medium" });
   return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** "2026-11" -> "Nov 2026" */
+function monthLabel(period: string): string {
+  const [y, m] = period.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", { month: "short", year: "numeric" });
 }
 
 const rupiah = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
 
-function Change({ v }: { v: number | null | undefined }) {
-  if (v === null || v === undefined) return <td className="muted">–</td>;
+function Change({ v, monthly }: { v: number | null | undefined; monthly: boolean }) {
+  if (v === null || v === undefined)
+    return <td className="muted" title={monthly ? "Data bulanan: tidak ada perubahan harian/mingguan" : undefined}>–</td>;
   return <td className={v > 0 ? "pos" : v < 0 ? "neg" : ""}>{pct(v)}</td>;
 }
 
-/** Inline trend line of the last ~3 months of closes; green when up over the window, red when down. */
+/** Inline trend line (~3 months of daily closes, or 24 monthly averages); green when up over the window, red when down. */
 function Spark({ values, label }: { values: number[]; label: string }) {
   if (values.length < 2) return <span className="muted">–</span>;
   const w = 120, h = 32, pad = 2;
@@ -43,11 +52,12 @@ function Spark({ values, label }: { values: number[]; label: string }) {
 
 /** Where today's price sits inside its 52-week low–high range. */
 function Range({ it }: { it: CommodityItem }) {
+  const basis = it.frequency === "monthly" ? "rata-rata 12 bulan terakhir" : "52 minggu";
   if (it.price === null || it.low_52w === undefined || it.high_52w === undefined) return <span className="muted">–</span>;
   const span = it.high_52w - it.low_52w;
   const at = span > 0 ? Math.min(1, Math.max(0, (it.price - it.low_52w) / span)) : 0.5;
   return (
-    <div className="range" title={`Posisi harga di rentang 52 minggu: ${Math.round(at * 100)}%`}>
+    <div className="range" title={`Posisi harga di rentang ${basis}: ${Math.round(at * 100)}%`}>
       <span>{price(it.low_52w)}</span>
       <span className="range-track"><span className="range-dot" style={{ left: `${at * 100}%` }} /></span>
       <span>{price(it.high_52w)}</span>
@@ -56,11 +66,12 @@ function Range({ it }: { it: CommodityItem }) {
 }
 
 function Row({ it, fx }: { it: CommodityItem; fx: number | null }) {
+  const monthly = it.frequency === "monthly";
   return (
     <tr>
       <td>
         <strong>{it.name}</strong>
-        <span className="sub">{it.symbol}</span>
+        <span className="sub">{monthly ? it.source : it.symbol}</span>
       </td>
       {it.price === null ? (
         <td colSpan={CHANGES.length + 3} className="left muted">Data tidak tersedia ({it.error ?? "gagal dimuat"})</td>
@@ -70,11 +81,12 @@ function Row({ it, fx }: { it: CommodityItem; fx: number | null }) {
             <strong>{price(it.price)}</strong>
             {it.stale && <span className="pill warn" title={`Gagal diperbarui: ${it.error}`}>lama</span>}
             <span className="sub">{it.currency ?? "USD"} / {it.unit}</span>
+            {monthly && it.period && <span className="sub">rata-rata {monthLabel(it.period)}</span>}
             {fx !== null && it.currency === "USD" && <span className="sub">≈ {rupiah(it.price * fx)}</span>}
           </td>
-          {CHANGES.map(([k]) => <Change key={k} v={it[k]} />)}
+          {CHANGES.map(([k]) => <Change key={k} v={it[k]} monthly={monthly} />)}
           <td><Range it={it} /></td>
-          <td><Spark values={it.spark ?? []} label={`Tren 3 bulan ${it.name}`} /></td>
+          <td><Spark values={it.spark ?? []} label={`Tren ${monthly ? "24 bulan" : "3 bulan"} ${it.name}`} /></td>
         </>
       )}
     </tr>
@@ -161,7 +173,7 @@ export default function Komoditas() {
                   <th>Harga</th>
                   {CHANGES.map(([k, l, tip]) => <th key={k} title={tip}>{l}</th>)}
                   <th>Rentang 52 minggu</th>
-                  <th>Tren 3 bulan</th>
+                  <th title="3 bulan (data harian) atau 24 bulan (data bulanan)">Tren</th>
                 </tr>
               </thead>
               <tbody>
@@ -177,6 +189,12 @@ export default function Komoditas() {
         dikutip dalam sen dolar sudah dikonversi). Perkiraan Rupiah memakai kurs USD/IDR di atas, tanpa pajak dan biaya. Saat kontrak
         berganti bulan (roll), histori bisa melompat, jadi perubahan 1 bulan/1 tahun dan rentang 52 minggu bersifat indikatif. Data
         diperbarui di server paling lama setiap {Math.round(data.ttl_s / 60)} menit; halaman ini memuat ulang otomatis tiap 5 menit.
+      </p>
+      <p className="hint">
+        <strong>Batubara, nikel, timah, dan karet</strong>: rata-rata bulanan dari Pink Sheet Bank Dunia yang terbit awal tiap
+        bulan, jadi kolom 1 bulan = dibanding bulan sebelumnya dan rentangnya dari 12 bulan terakhir. Batubara = acuan Newcastle
+        (Australia, 6.000 kcal/kg), bukan HBA Kementerian ESDM; nikel dan timah = harga LME; karet = TSR20 (setara SIR 20). <strong>CPO</strong>: kontrak CME USD Malaysian Crude Palm Oil (harga settlement harian
+        dalam USD per ton), mengikuti harga CPO Bursa Malaysia, bukan kontrak FCPO dalam ringgit.
       </p>
     </div>
   );
