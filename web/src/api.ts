@@ -1,4 +1,4 @@
-import type { BacktestResponse, ChartData, CompareResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
+import type { BacktestResponse, ChartData, CommoditiesResponse, CompareResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
 
 // ---------- session ----------
 // The session itself is an HttpOnly cookie (JS cannot read it). The CSRF token lives only in memory and is
@@ -143,3 +143,6 @@ export const getScreenerStatus = () => apiFetch("/api/screener/status").then(che
 
 /** Ask for a screening run now; fails with the server's reason while one runs (409) or during the cooldown (429). */
 export const runScreener = () => apiFetch("/api/screener/run", { method: "POST" }).then(check<ScreenerStatus>);
+
+/** Commodity price list (front-month futures, delayed; cached server-side for a few minutes). */
+export const getCommodities = () => apiFetch("/api/commodities").then(check<CommoditiesResponse>);

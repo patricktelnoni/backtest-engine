@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 import auth
+import commodities
 import screener
 from btengine import REGISTRY, CostModel, Market, get_spec, run_backtest
 from btengine.cli import _demo_data
@@ -330,5 +331,6 @@ async def compare(common: Common = Depends(), runs: str = Form(...)):
 
 
 api.include_router(screener.router)  # inherits the session requirement
+api.include_router(commodities.router)
 app.include_router(auth.router)
 app.include_router(api)

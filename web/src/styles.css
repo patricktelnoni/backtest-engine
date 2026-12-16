@@ -325,3 +325,13 @@ table.screener tr.open td:first-child {
 .pager-buttons button.ghost:hover:not(:disabled) { color: var(--text); border-color: var(--text-2); }
 .pager-buttons button:disabled { opacity: .4; cursor: default; }
 .pager-buttons span { padding: 0 6px; white-space: nowrap; }
+
+/* ---------- Komoditas ---------- */
+table.commodities td { vertical-align: middle; }
+table.commodities td .sub { display: block; font-size: 12px; color: var(--text-2); font-weight: 400; }
+table.commodities td.left { text-align: left; }
+table.commodities td .pill { margin-left: 6px; }
+.spark { display: block; margin-left: auto; }
+.range { display: grid; grid-template-columns: auto 90px auto; align-items: center; gap: 8px; justify-content: end; font-size: 12px; color: var(--text-2); }
+.range-track { position: relative; height: 4px; border-radius: 999px; background: var(--chip); }
+.range-dot { position: absolute; top: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; transform: translateY(-50%); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }

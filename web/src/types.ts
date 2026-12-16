@@ -148,3 +148,33 @@ export interface ScreenerStatus {
   cooldown_s: number;
   cooldown_total_s: number;
 }
+
+// ---------- commodities (GET /api/commodities) ----------
+export interface CommodityItem {
+  symbol: string;
+  name: string;
+  group: string;
+  unit: string;
+  price: number | null;          // null when it never loaded (see error)
+  currency?: string;
+  as_of?: string | null;
+  prev_close?: number | null;
+  change_1d?: number | null;
+  change_1w?: number | null;
+  change_1m?: number | null;
+  change_ytd?: number | null;
+  change_1y?: number | null;
+  high_52w?: number;
+  low_52w?: number;
+  spark?: number[];
+  stale: boolean;                // last download failed; this is the previous quote
+  error: string | null;
+}
+
+export interface CommoditiesResponse {
+  generated_at: string;
+  ttl_s: number;
+  groups: Record<string, string>;
+  fx: { price: number; change_1d: number | null; as_of: string | null } | null;
+  items: CommodityItem[];
+}
