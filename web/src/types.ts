@@ -181,3 +181,39 @@ export interface CommoditiesResponse {
   fx: { price: number; change_1d: number | null; as_of: string | null } | null;
   items: CommodityItem[];
 }
+
+// ---------- money flow / Smart Money (GET /api/flow) ----------
+/** One symbol's money-flow proxy (btengine.flow). Amounts in Rupiah (traded close x volume, signed by close location). */
+export interface FlowRow {
+  ticker: string;
+  date: string;
+  close: number;
+  change_5d: number | null; change_20d: number | null; change_60d: number | null;
+  net_flow_5d: number | null; net_flow_20d: number | null; net_flow_60d: number | null;
+  /** Net flow / value traded in the window (Chaikin Money Flow), -1..+1. */
+  ratio_5d: number | null; ratio_20d: number | null; ratio_60d: number | null;
+  avg_value_20d: number | null;
+  mfi_14: number | null;
+  big_buy_days: number;
+  big_sell_days: number;
+  big_flow_20d: number | null;
+  /** Consecutive inflow (+) / outflow (-) days ending at the last bar. */
+  streak: number;
+  status: "akumulasi" | "distribusi" | "netral";
+  hidden_accumulation: boolean;
+}
+export interface FlowResponse {
+  generated_at: string;
+  universe: number;
+  windows: number[];
+  params: { mfi_period: number; big_day_window: number; big_day_mult: number; big_day_mfm: number; cmf_strong: number };
+  rows: FlowRow[];
+  errors: { ticker: string; error: string }[];
+}
+export interface FlowChart {
+  t: string[];
+  close: (number | null)[];
+  value: (number | null)[];
+  flow: (number | null)[];
+  big: boolean[];
+}

@@ -223,7 +223,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 /** "Jalankan screening": starts the job on the server, follows it, and reloads the result once a new one is written.
  *  Polls only while a run is queued/running; the cooldown counts down locally. */
-function RunControl({ generatedAt, onNewResult }: { generatedAt: string | null; onNewResult: () => void }) {
+export function RunControl({ generatedAt, onNewResult }: { generatedAt: string | null; onNewResult: () => void }) {
   const [st, setSt] = useState<(ScreenerStatus & { at: number }) | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

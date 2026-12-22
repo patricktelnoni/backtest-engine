@@ -13,6 +13,8 @@ Files under BT_SCREENER_DIR (default: ./screener_data; production: /var/lib/back
                                           screener reports traded prices, see btengine.screener)
     idx_screener.json                     the latest result (every setup in btengine.screener.SETUPS) without the
                                           chart data, served as-is by GET /api/screener (~20 KB gzipped)
+    idx_flow.json                         money-flow proxy per symbol (btengine.flow) plus its 120-bar series,
+                                          served by GET /api/flow and /api/flow/chart (api/flow.py)
     idx_screener_charts.json              the 120-bar chart of every listed row, {"generated_at", "setups":
                                           {setup: {ticker: chart}}}; GET /api/screener/chart serves one at a time,
                                           so the page loads a chart (~4 KB) only when its row is opened
@@ -56,12 +58,14 @@ from fastapi.responses import Response
 import auth
 from btengine.cli import _parse_param
 from btengine.data import read_ohlcv_csv
+from btengine.flow import scan_flow
 from btengine.screener import SETUPS, screen
 
 log = logging.getLogger("backtest.screener")
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULT_NAME = "idx_screener.json"
 CHARTS_NAME = "idx_screener_charts.json"
+FLOW_NAME = "idx_flow.json"
 UA = "Mozilla/5.0 (compatible; backtest-platform-screener)"
 FULL_RANGE = "5y"
 
@@ -76,6 +80,10 @@ def result_path() -> str:
 
 def charts_path() -> str:
     return os.path.join(state_dir(), CHARTS_NAME)
+
+
+def flow_path() -> str:
+    return os.path.join(state_dir(), FLOW_NAME)
 
 
 def _write_json(path: str, obj) -> None:
@@ -312,6 +320,14 @@ def run(params: dict[str, dict] | None = None, fetch: bool = True, recent_bars: 
     os.makedirs(state_dir(), exist_ok=True)
     _write_json(charts_path(), {"generated_at": result["generated_at"], "setups": charts})
     _write_json(result_path(), result)
+    # Money-flow ("smart money") proxy of the same frames, for the Smart Money page (api/flow.py). A failure here
+    # must not cost the screener result, which is already written.
+    try:
+        flow = scan_flow(frames)
+        flow.update(universe=len(tickers), generated_at=result["generated_at"])
+        _write_json(flow_path(), flow)
+    except Exception as e:  # noqa: BLE001
+        log.error("money flow scan failed: %s", e)
     found = ", ".join(f"{k}={len(v['results'])}" for k, v in result["setups"].items())
     log.info("scanned %d/%d symbols (%s), %d errors, %.1fs", result["scanned"], len(tickers), found,
              len(result["errors"]), result["duration_s"])

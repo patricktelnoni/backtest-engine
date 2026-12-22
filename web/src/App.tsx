@@ -7,6 +7,7 @@ import Login from "./Login";
 import ConfigPanel, { MAX_RUNS, type Config, type RunCfg } from "./ConfigPanel";
 import Screener from "./Screener";
 import Komoditas from "./Komoditas";
+import SmartMoney from "./SmartMoney";
 import ErrorBoundary from "./ErrorBoundary";
 import type { BacktestResponse, CompareResponse, MarketInfo, Params, StrategyInfo } from "./types";
 
@@ -16,7 +17,7 @@ const loadCompare = () => import("./Compare");
 const Results = lazy(loadResults);
 const Compare = lazy(loadCompare);
 
-type View = "backtest" | "screener" | "komoditas";
+type View = "backtest" | "screener" | "smartmoney" | "komoditas";
 
 type Outcome =
   | { kind: "single"; data: BacktestResponse; strategy: string; market: string; initialCash: number }
@@ -167,6 +168,7 @@ export default function App() {
         <nav className="nav" aria-label="Halaman">
           <button type="button" className={view === "backtest" ? "active" : ""} onClick={() => setView("backtest")}>Backtest</button>
           <button type="button" className={view === "screener" ? "active" : ""} onClick={() => setView("screener")}>Screener</button>
+          <button type="button" className={view === "smartmoney" ? "active" : ""} onClick={() => setView("smartmoney")}>Smart Money</button>
           <button type="button" className={view === "komoditas" ? "active" : ""} onClick={() => setView("komoditas")}>Komoditas</button>
         </nav>
         <div className="topbar-actions">
@@ -176,6 +178,7 @@ export default function App() {
         </div>
       </header>
       {view === "komoditas" ? <ErrorBoundary label="komoditas"><Komoditas /></ErrorBoundary>
+        : view === "smartmoney" ? <ErrorBoundary label="smart money"><SmartMoney /></ErrorBoundary>
         : view === "screener" ? <ErrorBoundary label="screener"><Screener /></ErrorBoundary> : (
       <div className="layout">
         <aside>

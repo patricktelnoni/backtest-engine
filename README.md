@@ -100,6 +100,18 @@ on a broker chart; the trade plan is in today's prices, and rows flag a dividend
 CSVs carry a `factor` column (adjusted / traded price) for this; caches without it are refetched in full. Today's
 bar is used once the IDX session has closed (the 16:30 run includes it).
 
+## Smart Money (money-flow proxy for IDX)
+
+The same screener job also writes `idx_flow.json` ([engine/src/btengine/flow.py](engine/src/btengine/flow.py)), shown
+on the **Smart Money** tab. Daily OHLCV has no broker or foreign/domestic split, so this is an *estimate* of
+accumulation/distribution, not real "bandar" data: each day's traded value (traded close x volume, Rupiah) counts
+as inflow or outflow by where the close sits in the day's range (Chaikin's multiplier). Per symbol it reports the
+net flow over 5/20/60 bars, CMF (net flow / value traded), MFI 14, "big days" (value >= 2x the prior 20-day average,
+counted as buy/sell by close location), the inflow/outflow streak, and a status: `akumulasi` (CMF20 >= 0.1 and
+5-day flow > 0), `distribusi` (the reverse), plus `hidden_accumulation` (CMF20 >= 0.1 while the 20-day price change
+<= 0). `GET /api/flow` serves the rows, `GET /api/flow/chart?ticker=&generated_at=` one symbol's 120-bar series
+(`409` after a newer job run). A failure here is logged and does not affect the screener result.
+
 ## Docker (moving to another server)
 
 The whole platform also runs from [docker-compose.yml](docker-compose.yml) on any VPS with Docker, independent of the

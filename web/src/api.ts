@@ -1,4 +1,4 @@
-import type { BacktestResponse, ChartData, CommoditiesResponse, CompareResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
+import type { BacktestResponse, ChartData, CommoditiesResponse, CompareResponse, FlowChart, FlowResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
 
 // ---------- session ----------
 // The session itself is an HttpOnly cookie (JS cannot read it). The CSRF token lives only in memory and is
@@ -146,3 +146,18 @@ export const runScreener = () => apiFetch("/api/screener/run", { method: "POST" 
 
 /** Commodity price list (front-month futures, delayed; cached server-side for a few minutes). */
 export const getCommodities = () => apiFetch("/api/commodities").then(check<CommoditiesResponse>);
+
+/** Money-flow ("smart money") proxy per IDX symbol, written by the screener job; null before its first run. */
+export async function getFlow(): Promise<FlowResponse | null> {
+  const res = await apiFetch("/api/flow");
+  if (res.status === 404) return null;
+  return check<FlowResponse>(res);
+}
+
+/** One symbol's 120-bar flow series; 409 when the job has run since the page loaded its rows. */
+export async function getFlowChart(ticker: string, generatedAt: string): Promise<FlowChart> {
+  const q = new URLSearchParams({ ticker, generated_at: generatedAt });
+  const res = await apiFetch(`/api/flow/chart?${q}`);
+  if (res.status === 409) throw new Error("Data aliran dana baru saja diperbarui. Muat ulang halaman.");
+  return check<FlowChart>(res);
+}

@@ -268,3 +268,26 @@ def test_job_lock_keeps_runs_from_overlapping(monkeypatch, run_dir):
         assert screener.main([]) == 0 and calls == []                 # second run backs off
         assert not os.path.exists(screener.status_path())
     assert screener.main([]) == 0 and calls == [1]
+
+
+def test_job_writes_money_flow_and_endpoints_serve_it(monkeypatch, tmp_path):
+    import flow
+    monkeypatch.setenv("BT_SCREENER_DIR", str(tmp_path / "state"))
+    uni = tmp_path / "universe.txt"
+    uni.write_text("AAAA\nBBBB\n")
+    monkeypatch.setenv("BT_SCREENER_UNIVERSE", str(uni))
+    assert client.get("/api/flow").status_code == 404
+    out = screener.run(fetch=True, fetcher=lambda sym, rng: _rows(300, seed=1 if sym.startswith("A") else 2))
+    r = client.get("/api/flow")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    d = r.json()
+    assert d["generated_at"] == out["generated_at"] and "charts" not in d
+    assert sorted(x["ticker"] for x in d["rows"]) == ["AAAA", "BBBB"]
+    assert d["rows"][0]["net_flow_20d"] >= d["rows"][1]["net_flow_20d"]
+    q = {"ticker": "aaaa", "generated_at": out["generated_at"]}
+    c = client.get("/api/flow/chart", params=q).json()
+    assert len(c["t"]) == len(c["flow"]) == len(c["close"]) == 120
+    assert client.get("/api/flow/chart", params={**q, "ticker": "NOPE"}).status_code == 404
+    assert client.get("/api/flow/chart", params={**q, "generated_at": "2000-01-01T00:00:00+00:00"}).status_code == 409
+    assert make_client().get("/api/flow").status_code == 401
+    assert flow._cache is not None

@@ -335,3 +335,17 @@ table.commodities td .pill { margin-left: 6px; }
 .range { display: grid; grid-template-columns: auto 90px auto; align-items: center; gap: 8px; justify-content: end; font-size: 12px; color: var(--text-2); }
 .range-track { position: relative; height: 4px; border-radius: 999px; background: var(--chip); }
 .range-dot { position: absolute; top: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; transform: translateY(-50%); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+
+/* ---------- Smart Money (money flow) ---------- */
+.badge.flow-akumulasi { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.badge.flow-distribusi { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.badge.flow-netral { background: var(--chip); color: var(--text-2); font-weight: 500; }
+button.th-sort {
+  width: auto; padding: 0; border-radius: 4px; background: none; color: inherit; font: inherit; letter-spacing: inherit;
+  text-transform: inherit; display: inline; white-space: nowrap;
+}
+button.th-sort:hover:not(:disabled) { color: var(--accent-text); filter: none; }
+button.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flow-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.flow-filters select { width: auto; height: 32px; padding: 0 8px; }
+.flow-filters input[type=search] { width: 170px; height: 32px; }
