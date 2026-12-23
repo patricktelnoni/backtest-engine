@@ -29,6 +29,56 @@ API started with `BT_COOKIE_SECURE=0 uvicorn main:app --port 8001 --host 0.0.0.0
 
 Release builds talk https only.
 
+## Release build (Android)
+
+```bash
+flutter build apk --release          # build/app/outputs/flutter-apk/app-release.apk (all ABIs)
+flutter build apk --release --split-per-abi   # one smaller APK per ABI
+flutter build appbundle --release    # .aab for Play Console
+```
+
+Release builds are signed with the upload key named in `android/key.properties`:
+
+```properties
+storePassword=...
+keyPassword=...
+keyAlias=upload
+storeFile=upload-keystore.jks        # relative to android/app/
+```
+
+Both `key.properties` and `android/app/upload-keystore.jks` are git-ignored and must stay that way. **Back them up
+(e.g. in a password manager)**: an app signed with this key can only be updated by an APK signed with the same key,
+so losing it means users must uninstall and reinstall. Without `key.properties` (another machine, CI) the release
+build falls back to the debug key and Gradle prints a warning.
+
+To make a new key on another machine (only if none exists yet):
+
+```bash
+keytool -genkeypair -keystore android/app/upload-keystore.jks -storetype PKCS12 -keyalg RSA -keysize 4096 \
+  -validity 10000 -alias upload -dname "CN=Backtest Platform, O=Backtest Platform"
+```
+
+## App icon
+
+The icon is the web logo (the rising line with a dot, `BrandMark` in `lib/screens/login.dart`) in white on a
+blue gradient. `tool/make_icon.py` draws the sources into `assets/icon/`:
+
+| File | Use |
+|---|---|
+| `icon.png` | 1024 px full-bleed icon: iOS app icon and the Android < 8 launcher icon |
+| `icon_background.png`, `icon_foreground.png` | Android adaptive icon layers (the symbol stays inside the safe zone) |
+| `icon_monochrome.png` | Android 13+ themed icon |
+| `play_store_512.png` | 512 px icon for the Play Console listing |
+
+After changing the drawing, regenerate the sources and then the platform icons:
+
+```bash
+python3 -m venv /tmp/iconvenv && /tmp/iconvenv/bin/pip install pillow
+/tmp/iconvenv/bin/python tool/make_icon.py
+dart run flutter_launcher_icons      # config: flutter_launcher_icons in pubspec.yaml
+git checkout ios/Runner.xcodeproj/project.pbxproj   # the generator rewrites an unrelated build setting
+```
+
 ## Session
 
 Same model as the browser: `POST /api/auth/login` sets the session cookie, which the app keeps in the platform's
