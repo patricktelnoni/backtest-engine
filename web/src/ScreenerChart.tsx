@@ -25,7 +25,9 @@ function VolumeShape(props: { x?: number; y?: number; width?: number; height?: n
 
 /** Recharts has no candlestick: draw one inside a Bar whose value is [low, high]. The bar's pixel box maps
  *  high -> y and low -> y + height, so open/close are placed by linear interpolation; no access to scales needed. */
-function CandleShape(props: { x?: number; y?: number; width?: number; height?: number; payload?: Candle }) {
+export function CandleShape(props: {
+  x?: number; y?: number; width?: number; height?: number; payload?: { open: number; high: number; low: number; close: number };
+}) {
   const { x = 0, y = 0, width = 0, height = 0, payload } = props;
   if (!payload || !Number.isFinite(x) || !Number.isFinite(y)) return <g />;
   const { open, close, high, low } = payload;

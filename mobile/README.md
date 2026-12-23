@@ -6,7 +6,7 @@ Android and iOS app for the same API as the web UI (`web/`), with the same four 
 | --- | --- | --- |
 | **Backtest** | strategy + params from the server's schema, up to 6 strategies compared, market and costs, date range, optional CSV upload; result page with equity vs buy & hold, drawdown, metrics, trades (comparison: all runs, best per metric in bold) | `/api/strategies`, `/api/markets`, `/api/backtest`, `/api/compare` |
 | **Screener** | setups tabs, active-only and divergence filters, trade plan per row; detail page with the 120-bar candlestick chart (MAs, entry area, SL/TP, signal, volume, RSI, MACD), setup detail and history; "Jalankan screening" button with status and cooldown | `/api/screener`, `/api/screener/chart`, `/api/screener/status`, `/api/screener/run` |
-| **Smart Money** | money-flow proxy per IDX symbol: groups (akumulasi, tersembunyi, distribusi), liquidity filter, search, sort; detail page with price, daily flow (big days solid) and cumulative flow | `/api/flow`, `/api/flow/chart` |
+| **Smart Money** | money-flow proxy per IDX symbol: groups (akumulasi, tersembunyi, distribusi), liquidity filter, search, sort; detail page with candlesticks, daily flow (big days solid) and cumulative flow | `/api/flow`, `/api/flow/chart` |
 | **Komoditas** | futures and World Bank monthly prices, change columns, 52-week range, sparkline, Rupiah estimate; auto refresh every 5 minutes while open | `/api/commodities` |
 
 Plus login (accounts are made with `api/manage.py`, as for the web), light/dark/system theme, logout, and the session

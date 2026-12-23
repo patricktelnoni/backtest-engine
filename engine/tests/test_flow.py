@@ -33,6 +33,8 @@ def test_accumulation_row_and_ratios():
     assert row["net_flow_5d"] > 0 and row["streak"] == 200 and row["mfi_14"] == pytest.approx(100.0)
     assert not row["hidden_accumulation"]                      # price went up: not hidden
     assert len(chart["t"]) == len(chart["flow"]) == CHART_BARS
+    assert len(chart["open"]) == len(chart["high"]) == len(chart["low"]) == len(chart["close"]) == CHART_BARS
+    assert all(lo <= min(o, c) and max(o, c) <= hi for o, hi, lo, c in zip(chart["open"], chart["high"], chart["low"], chart["close"]))
     row, _ = flow_row("DIS", _frame(200, "low"))
     assert row["status"] == "distribusi" and row["streak"] == -200
 

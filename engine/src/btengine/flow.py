@@ -57,8 +57,9 @@ def _split_factor(df: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
 
 
 def flow_frame(df: pd.DataFrame, factor: np.ndarray | None = None) -> pd.DataFrame:
-    """Per-bar close/high/low (traded), value, multiplier and signed flow."""
+    """Per-bar open/high/low/close (traded), value, multiplier and signed flow."""
     f = np.ones(len(df)) if factor is None else factor
+    open_ = df["open"].to_numpy(dtype=float) / f
     high = df["high"].to_numpy(dtype=float) / f
     low = df["low"].to_numpy(dtype=float) / f
     close = df["close"].to_numpy(dtype=float) / f
@@ -68,7 +69,7 @@ def flow_frame(df: pd.DataFrame, factor: np.ndarray | None = None) -> pd.DataFra
         mfm = np.where(rng > 0, ((close - low) - (high - close)) / rng, 0.0)
     mfm = np.clip(np.nan_to_num(mfm), -1.0, 1.0)
     value = close * volume
-    return pd.DataFrame({"high": high, "low": low, "close": close, "volume": volume, "value": value,
+    return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close, "volume": volume, "value": value,
                          "mfm": mfm, "flow": mfm * value}, index=df.index)
 
 
@@ -143,6 +144,9 @@ def flow_row(ticker: str, df: pd.DataFrame, chart_bars: int = CHART_BARS) -> tup
     t = fr.iloc[-chart_bars:]
     chart = {
         "t": [d.strftime("%Y-%m-%d") for d in t.index],
+        "open": [_num(v, 4) for v in t["open"]],
+        "high": [_num(v, 4) for v in t["high"]],
+        "low": [_num(v, 4) for v in t["low"]],
         "close": [_num(v, 4) for v in t["close"]],
         "value": [_num(v, 0) for v in t["value"]],
         "flow": [_num(v, 0) for v in t["flow"]],

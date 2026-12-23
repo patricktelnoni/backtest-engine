@@ -212,6 +212,10 @@ export interface FlowResponse {
 }
 export interface FlowChart {
   t: string[];
+  /** Traded open/high/low; absent in flow files written before the chart became candlesticks. */
+  open?: (number | null)[];
+  high?: (number | null)[];
+  low?: (number | null)[];
   close: (number | null)[];
   value: (number | null)[];
   flow: (number | null)[];

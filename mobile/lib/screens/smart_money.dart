@@ -466,14 +466,15 @@ class _FlowChartView extends StatelessWidget {
     if (c.t.isEmpty) return Text('Data chart kosong.', style: TextStyle(color: p.text2));
     var acc = 0.0;
     final cum = [for (final f in c.flow) acc += f ?? 0];
-    final hi = c.close.whereType<double>().fold<double>(0, (a, v) => v > a ? v : a);
+    final candles = c.hasOhlc;
+    final hi = (candles ? c.high : c.close).whereType<double>().fold<double>(0, (a, v) => v > a ? v : a);
     String axisIdr(double v) => idr(v).replaceFirst('Rp ', '');
     bool big(int i) => i < c.big.length && c.big[i];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ChartLegend([
-          LegendItem('Harga (close)', p.seriesColor(0)),
+          candles ? LegendItem('Candle (naik kosong, turun isi)', p.text2) : LegendItem('Harga (close)', p.seriesColor(0)),
           LegendItem('Aliran harian', p.good),
           LegendItem('Aliran kumulatif', p.seriesColor(1)),
         ]),
@@ -481,13 +482,22 @@ class _FlowChartView extends StatelessWidget {
           labels: c.t,
           axisWidth: 60,
           info: (i) => ChartInfo('${c.t[i]}${big(i) ? ' · hari besar' : ''}', [
+            if (candles) ...[
+              ('Open', price(c.open[i]), null),
+              ('High', price(c.high[i]), null),
+              ('Low', price(c.low[i]), null),
+            ],
             ('Close', price(c.close[i]), null),
             ('Nilai', idr(c.value[i]), null),
             ('Aliran', idr(c.flow[i], signed: true), toneColor(context, c.flow[i])),
             ('Kumulatif', idr(cum[i], signed: true), p.seriesColor(1)),
           ]),
           panes: [
-            Pane(height: 200, format: (v) => axisNumber(v, hi), marks: [LineMark(c.close, p.seriesColor(0))]),
+            Pane(
+              height: 200,
+              format: (v) => axisNumber(v, hi),
+              marks: [candles ? CandleMark(c.open, c.high, c.low, c.close) : LineMark(c.close, p.seriesColor(0))],
+            ),
             Pane(
               height: 130,
               format: axisIdr,

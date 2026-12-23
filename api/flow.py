@@ -1,7 +1,7 @@
 """Smart Money page: money-flow proxy per IDX symbol (btengine.flow), written by the screener job (screener.run).
 
 GET /api/flow           the summary rows of idx_flow.json, without the per-symbol series (~30 KB gzipped)
-GET /api/flow/chart     one symbol's 120-bar series (close, traded value, daily flow), `409` when the file on disk
+GET /api/flow/chart     one symbol's 120-bar series (OHLC, traded value, daily flow), `409` when the file on disk
                         belongs to another job run than the `generated_at` the page shows
 
 The file is parsed once per job run (keyed by mtime/size) and both answers are pre-encoded in process memory, so a

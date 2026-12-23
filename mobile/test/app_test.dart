@@ -100,6 +100,7 @@ void main() {
     await t.tap(find.text('BMRI').first);
     await t.pumpAndSettle();
     expect(find.text('Aliran dana 120 hari'), findsOneWidget);
+    expect(find.text('Candle (naik kosong, turun isi)'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Ringkasan'), 300, scrollable: mainList());
   });
 

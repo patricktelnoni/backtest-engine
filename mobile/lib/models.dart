@@ -291,16 +291,24 @@ class FlowResult {
 }
 
 class FlowChart {
-  FlowChart(this.t, this.close, this.value, this.flow, this.big);
+  FlowChart(this.t, this.close, this.value, this.flow, this.big, {this.open = const [], this.high = const [], this.low = const []});
   final List<String> t;
   final List<double?> close, value, flow;
   final List<bool> big;
+
+  /// Traded open/high/low; empty in flow files written before the chart became candlesticks.
+  final List<double?> open, high, low;
+  bool get hasOhlc => t.isNotEmpty && open.length == t.length && high.length == t.length && low.length == t.length;
+
   factory FlowChart.fromJson(Map<String, dynamic> j) => FlowChart(
     _sl(j['t']),
     _dl(j['close']),
     _dl(j['value']),
     _dl(j['flow']),
     ((j['big'] as List?) ?? []).map((e) => e == true).toList(),
+    open: _dl(j['open']),
+    high: _dl(j['high']),
+    low: _dl(j['low']),
   );
 }
 

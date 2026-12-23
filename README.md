@@ -109,7 +109,7 @@ as inflow or outflow by where the close sits in the day's range (Chaikin's multi
 net flow over 5/20/60 bars, CMF (net flow / value traded), MFI 14, "big days" (value >= 2x the prior 20-day average,
 counted as buy/sell by close location), the inflow/outflow streak, and a status: `akumulasi` (CMF20 >= 0.1 and
 5-day flow > 0), `distribusi` (the reverse), plus `hidden_accumulation` (CMF20 >= 0.1 while the 20-day price change
-<= 0). `GET /api/flow` serves the rows, `GET /api/flow/chart?ticker=&generated_at=` one symbol's 120-bar series
+<= 0). `GET /api/flow` serves the rows, `GET /api/flow/chart?ticker=&generated_at=` one symbol's 120-bar series (candles + daily and cumulative flow)
 (`409` after a newer job run). A failure here is logged and does not affect the screener result.
 
 ## Docker (moving to another server)

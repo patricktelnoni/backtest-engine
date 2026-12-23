@@ -159,7 +159,15 @@ void main() {
       final f = FlowResult.fromJson(fx('flow'));
       expect(f.rows, isNotEmpty);
       expect(f.rows.first.netFlow20, isNotNull);
-      expect(FlowChart.fromJson(fx('flow_chart')).flow, hasLength(120));
+      final fc = FlowChart.fromJson(fx('flow_chart'));
+      expect(fc.flow, hasLength(120));
+      expect(fc.hasOhlc, isTrue);
+      for (var i = 0; i < fc.t.length; i++) {
+        expect(fc.low[i]! <= fc.close[i]! && fc.close[i]! <= fc.high[i]!, isTrue);
+      }
+      // files written before the job kept open/high/low still parse, and the chart falls back to a close line
+      final legacy = Map<String, dynamic>.of(fx('flow_chart'))..removeWhere((k, _) => ['open', 'high', 'low'].contains(k));
+      expect(FlowChart.fromJson(legacy).hasOhlc, isFalse);
       final k = CommoditiesResult.fromJson(fx('commodities'));
       expect(k.items, isNotEmpty);
     });
