@@ -42,6 +42,20 @@ class UploadFile {
   final Uint8List bytes;
 }
 
+/// Login the user asked to remember; only offered again for the server it was used on.
+class SavedLogin {
+  const SavedLogin(this.server, this.username, this.password);
+  final String server, username, password;
+
+  static SavedLogin? decode(String? raw) {
+    if (raw == null) return null;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    return SavedLogin(j['server'] as String, j['username'] as String, j['password'] as String);
+  }
+
+  String encode() => jsonEncode({'server': server, 'username': username, 'password': password});
+}
+
 class RunSpec {
   RunSpec(this.strategy, this.params);
   final String strategy;
@@ -68,13 +82,15 @@ class Api {
   Api.forTest(this._prefs, this._client, [this._cookie]) : _persist = false;
 
   static const _cookieKey = 'session_cookie';
+  static const _loginKey = 'saved_login';
   static const _serverKey = 'server_url';
   static const _storage = FlutterSecureStorage();
 
   final SharedPreferences _prefs;
   final http.Client _client;
-  final bool _persist; // keep the session cookie in secure storage
+  final bool _persist; // keep the session cookie and the remembered login in secure storage
   String? _cookie;
+  SavedLogin? _saved;
   String _csrf = '';
   late String server = _prefs.getString(_serverKey) ?? defaultServer;
 
@@ -88,6 +104,11 @@ class Api {
     } catch (_) {
       api._cookie = null; // unreadable keystore (e.g. restored backup): just log in again
     }
+    try {
+      api._saved = SavedLogin.decode(await _storage.read(key: _loginKey));
+    } catch (_) {
+      api._saved = null; // same: type the password again
+    }
     return api;
   }
 
@@ -100,14 +121,32 @@ class Api {
     await _prefs.setString(_serverKey, server);
   }
 
-  Future<void> _setCookie(String? c) async {
+  Future<void> _setCookie(String? c) {
     _cookie = c;
+    return _store(_cookieKey, c);
+  }
+
+  /// The remembered login for the current [server], if any.
+  SavedLogin? get savedLogin => _saved?.server == server ? _saved : null;
+
+  /// Remembers this login (after it succeeded) for the current server. Survives logout and session expiry.
+  Future<void> rememberLogin(String username, String password) {
+    final s = _saved = SavedLogin(server, username, password);
+    return _store(_loginKey, s.encode());
+  }
+
+  Future<void> forgetLogin() {
+    _saved = null;
+    return _store(_loginKey, null);
+  }
+
+  Future<void> _store(String key, String? value) async {
     if (!_persist) return;
     try {
-      if (c == null) {
-        await _storage.delete(key: _cookieKey);
+      if (value == null) {
+        await _storage.delete(key: key);
       } else {
-        await _storage.write(key: _cookieKey, value: c);
+        await _storage.write(key: key, value: value);
       }
     } catch (_) {
       /* stays in memory for this run */

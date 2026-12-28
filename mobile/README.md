@@ -86,6 +86,10 @@ secure storage (Keychain / Android Keystore via `flutter_secure_storage`) and se
 POST carries the CSRF token from the login or `/api/auth/me` answer in `X-CSRF-Token`. No server change is
 needed. A 401 anywhere drops the stored cookie and returns to the login screen.
 
+"Ingat password" on the login screen (off by default) also keeps the username and password in the secure storage
+after a successful login, and fills them in the next time the login screen opens, including after a logout or an
+expired session. They are only filled in for the server they were used on; unticking the box deletes them at once.
+
 ## Test
 
 ```bash

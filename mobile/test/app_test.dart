@@ -1,5 +1,6 @@
 import 'package:backtest_mobile/api.dart';
 import 'package:backtest_mobile/main.dart';
+import 'package:backtest_mobile/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -47,6 +48,44 @@ void main() {
     expect(find.text('Data'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Run backtest'), 300, scrollable: mainList());
     expect(find.text('Market & biaya'), findsOneWidget);
+  });
+
+  testWidgets('"Ingat password" fills the form after logout until it is unticked', (t) async {
+    String field(String label) => t.widget<TextField>(find.widgetWithText(TextField, label)).controller!.text;
+    Future<void> signIn() async {
+      await t.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> signOut() async {
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keluar'));
+      await t.pumpAndSettle();
+    }
+
+    await pumpApp(t, loggedIn: false);
+    await t.enterText(find.widgetWithText(TextField, 'Username'), 'tester');
+    await t.enterText(find.widgetWithText(TextField, 'Password'), 'pw');
+    await signIn();
+    await signOut();
+    expect(field('Password'), isEmpty); // off by default
+
+    await t.enterText(find.widgetWithText(TextField, 'Username'), 'tester');
+    await t.enterText(find.widgetWithText(TextField, 'Password'), 'pw');
+    await t.tap(find.text('Ingat password'));
+    await t.pump();
+    await signIn();
+    await signOut();
+    expect(field('Username'), 'tester');
+    expect(field('Password'), 'pw');
+    await signIn(); // no typing needed
+    expect(find.text('Data'), findsOneWidget);
+
+    await signOut();
+    await t.tap(find.text('Ingat password'));
+    await t.pump();
+    expect(AppScope.apiOf(t.element(find.text('Ingat password'))).savedLogin, isNull);
   });
 
   testWidgets('single backtest opens the result page', (t) async {

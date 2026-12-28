@@ -17,13 +17,20 @@ class _LoginScreenState extends State<LoginScreen> {
   final _user = TextEditingController();
   final _pass = TextEditingController();
   late final TextEditingController _server;
-  bool _show = false, _busy = false;
+  bool _show = false, _busy = false, _remember = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _server = TextEditingController(text: AppScope.apiOf(context).server);
+    final api = AppScope.apiOf(context);
+    _server = TextEditingController(text: api.server);
+    final saved = api.savedLogin;
+    if (saved != null) {
+      _user.text = saved.username;
+      _pass.text = saved.password;
+      _remember = true;
+    }
   }
 
   @override
@@ -32,6 +39,11 @@ class _LoginScreenState extends State<LoginScreen> {
     _pass.dispose();
     _server.dispose();
     super.dispose();
+  }
+
+  void _setRemember(bool on) {
+    setState(() => _remember = on);
+    if (!on) AppScope.apiOf(context).forgetLogin(); // at once, not only after the next login
   }
 
   Future<void> _submit() async {
@@ -44,7 +56,13 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await api.setServer(_server.text);
       _server.text = api.server;
-      final me = await api.login(_user.text.trim(), _pass.text);
+      final username = _user.text.trim(), password = _pass.text;
+      final me = await api.login(username, password);
+      if (_remember) {
+        await api.rememberLogin(username, password);
+      } else {
+        await api.forgetLogin();
+      }
       _pass.clear();
       widget.onLogin(me);
     } on LoginError catch (e) {
@@ -120,6 +138,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
                               onPressed: () => setState(() => _show = !_show),
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        CheckboxListTile(
+                          value: _remember,
+                          onChanged: _busy ? null : (v) => _setRemember(v ?? false),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Ingat password'),
+                          subtitle: Text(
+                            'Disimpan terenkripsi di perangkat ini. Jangan aktifkan di HP yang dipakai bersama.',
+                            style: TextStyle(fontSize: 12, color: p.text2),
                           ),
                         ),
                         if (_error != null) ...[

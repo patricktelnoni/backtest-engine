@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:backtest_mobile/api.dart';
 import 'package:backtest_mobile/format.dart';
 import 'package:backtest_mobile/models.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -50,6 +51,35 @@ void main() {
               .having((e) => e.message, 'message', 'Username atau password salah.'),
         ),
       );
+    });
+
+    test('a remembered login survives logout and is only offered for its own server', () async {
+      final api = Api.forTest(prefs, FakeServer().client);
+      expect(api.savedLogin, isNull);
+      await api.login('tester', 'pw');
+      await api.rememberLogin('tester', 'pw');
+      await api.logout();
+      expect(api.savedLogin?.username, 'tester');
+      expect(api.savedLogin?.password, 'pw');
+      await api.setServer('https://other.example');
+      expect(api.savedLogin, isNull);
+      await api.setServer('');
+      expect(api.savedLogin, isNotNull);
+      await api.forgetLogin();
+      expect(api.savedLogin, isNull);
+    });
+
+    test('a saved login goes to secure storage only and is read back on start', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = await Api.create();
+      await api.rememberLogin('tester', 'p"w é');
+      expect(prefs.getKeys().where((k) => k.contains('login')), isEmpty);
+      expect((await Api.create()).savedLogin?.password, 'p"w é');
+      await api.forgetLogin();
+      expect((await Api.create()).savedLogin, isNull);
+      FlutterSecureStorage.setMockInitialValues({'saved_login': 'not json'});
+      expect((await Api.create()).savedLogin, isNull);
     });
 
     test('429 on login carries Retry-After in minutes', () {
