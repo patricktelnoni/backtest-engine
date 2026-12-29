@@ -43,3 +43,4 @@ def test_run_job_consumes_the_request(monkeypatch, tmp_path):
     monkeypatch.setattr(w.subprocess, "run", fake_run)
     assert w.run_job("test") == 0
     assert seen["req_exists"] is False and seen["cmd"][-1].endswith("screener.py")
+    assert w._run("broker", "test") == 0 and seen["cmd"][-1].endswith("broker.py")

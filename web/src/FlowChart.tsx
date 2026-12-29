@@ -1,8 +1,7 @@
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { axisFormatter, ChartLegend, CURSOR, GRID, seriesColor, X_AXIS, Y_AXIS } from "./charts";
-import { price } from "./format";
+import { idr, price } from "./format";
 import { CandleShape } from "./ScreenerChart";
-import { idr } from "./SmartMoney";
 import type { FlowChart as FlowChartData } from "./types";
 
 type Point = {
@@ -15,30 +14,34 @@ type Point = {
 /** Compact Rupiah for axis ticks: 12 M, 1,2 T, 450 jt. */
 const axisIdr = (v: number) => idr(v).replace("Rp ", "");
 
-function FlowTooltip({ active, payload, label }: { active?: boolean; payload?: { payload?: Point }[]; label?: string }) {
+function FlowTooltip({ active, payload, label, priceOnly }: { active?: boolean; payload?: { payload?: Point }[]; label?: string; priceOnly?: boolean }) {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
   return (
     <div className="tip">
-      <div className="tip-date">{label}{p.big ? " · hari besar" : ""}</div>
+      <div className="tip-date">{label}{p.big && !priceOnly ? " · hari besar" : ""}</div>
       {p.range
         ? (["open", "high", "low", "close"] as const).map((k) => (
           <div key={k} className="tip-row"><span className="tip-name">{k[0].toUpperCase()}</span><span className="tip-val">{price(p[k] as number)}</span></div>
         ))
         : <div className="tip-row"><span className="tip-name">Close</span><span className="tip-val">{p.close == null ? "–" : price(p.close)}</span></div>}
       <div className="tip-row"><span className="tip-name">Nilai</span><span className="tip-val">{idr(p.value)}</span></div>
-      <div className="tip-row">
-        <span className="tip-name">Aliran</span>
-        <span className={`tip-val ${(p.flow ?? 0) >= 0 ? "pos" : "neg"}`}>{idr(p.flow, true)}</span>
-      </div>
-      <div className="tip-row"><span className="tip-name">Kumulatif</span><span className="tip-val">{idr(p.cum, true)}</span></div>
+      {!priceOnly && (
+        <>
+          <div className="tip-row">
+            <span className="tip-name">Aliran</span>
+            <span className={`tip-val ${(p.flow ?? 0) >= 0 ? "pos" : "neg"}`}>{idr(p.flow, true)}</span>
+          </div>
+          <div className="tip-row"><span className="tip-name">Kumulatif</span><span className="tip-val">{idr(p.cum, true)}</span></div>
+        </>
+      )}
     </div>
   );
 }
 
 /** Candlesticks on top (a line of closes for files written before the job kept open/high/low); daily net flow
- *  (bars, big days solid) and cumulative flow over the window below. */
-export default function FlowChart({ chart: c }: { chart: FlowChartData }) {
+ *  (bars, big days solid) and cumulative flow over the window below, unless priceOnly. */
+export default function FlowChart({ chart: c, priceOnly = false }: { chart: FlowChartData; priceOnly?: boolean }) {
   let cum = 0;
   const rows: Point[] = c.t.map((t, i) => {
     cum += c.flow[i] ?? 0;
@@ -56,14 +59,15 @@ export default function FlowChart({ chart: c }: { chart: FlowChartData }) {
       <ResponsiveContainer width="100%" height={260}>
         <ComposedChart data={rows} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} syncId="flow" barCategoryGap="15%">
           <CartesianGrid {...GRID} />
-          <XAxis dataKey="t" {...X_AXIS} hide />
+          <XAxis dataKey="t" {...X_AXIS} hide={!priceOnly} />
           <YAxis {...Y_AXIS} width={72} domain={[lo - pad, hi + pad]} tickFormatter={axisFormatter(hi)} />
-          <Tooltip content={<FlowTooltip />} cursor={CURSOR} />
+          <Tooltip content={<FlowTooltip priceOnly={priceOnly} />} cursor={CURSOR} />
           {candles
             ? <Bar dataKey="range" name="OHLC" shape={<CandleShape />} isAnimationActive={false} />
             : <Line dataKey="close" name="Close" stroke={priceColor} strokeWidth={1.75} dot={false} isAnimationActive={false} connectNulls />}
         </ComposedChart>
       </ResponsiveContainer>
+      {!priceOnly && <>
       <ChartLegend items={[
         { label: "Aliran harian (pekat = hari besar)", color: "var(--good)" },
         { label: "Aliran kumulatif", color: cumColor },
@@ -84,6 +88,7 @@ export default function FlowChart({ chart: c }: { chart: FlowChartData }) {
           <Line yAxisId="c" dataKey="cum" name="Kumulatif" stroke={cumColor} strokeWidth={1.75} dot={false} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
+      </>}
     </div>
   );
 }

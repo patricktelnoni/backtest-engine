@@ -37,3 +37,15 @@ export function uniqueLabels(
     return `${l} #${n}`;
   });
 }
+
+/** Rupiah in Indonesian short scale: jt (juta), M (miliar), T (triliun). */
+export function idr(v: number | null | undefined, signed = false): string {
+  if (v === null || v === undefined) return "–";
+  const a = Math.abs(v);
+  const sign = v < 0 ? "−" : signed && v > 0 ? "+" : "";
+  const fmt = (x: number) => x.toLocaleString("id-ID", { maximumFractionDigits: x >= 100 ? 0 : 1 });
+  if (a >= 1e12) return `${sign}Rp ${fmt(a / 1e12)} T`;
+  if (a >= 1e9) return `${sign}Rp ${fmt(a / 1e9)} M`;
+  if (a >= 1e6) return `${sign}Rp ${fmt(a / 1e6)} jt`;
+  return `${sign}Rp ${Math.round(a).toLocaleString("id-ID")}`;
+}

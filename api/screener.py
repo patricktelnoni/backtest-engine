@@ -442,10 +442,10 @@ def _ts(v) -> dt.datetime | None:
 
 
 @contextlib.contextmanager
-def job_lock():
+def job_lock(name: str = LOCK_NAME):
     """Yields True while holding the job lock, False when another run holds it (non-blocking)."""
     os.makedirs(state_dir(), exist_ok=True)
-    with open(os.path.join(state_dir(), LOCK_NAME), "a") as f:
+    with open(os.path.join(state_dir(), name), "a") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

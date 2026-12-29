@@ -210,6 +210,36 @@ export interface FlowResponse {
   rows: FlowRow[];
   errors: { ticker: string; error: string }[];
 }
+// ---------- broker summary (GET /api/broker; 404 when the server has no source configured) ----------
+export type BrokerWindowKey = "1d" | "5d" | "20d";
+export interface BrokerRow {
+  ticker: string;
+  /** Stored trading days inside each window; fewer than its length while the history is still filling up. */
+  days_1d: number; days_5d: number; days_20d: number;
+  foreign_net_1d: number | null; foreign_net_5d: number | null; foreign_net_20d: number | null;
+  /** (net of the top 5 buyers - net of the top 5 sellers) / value traded; + = buying sits in fewer hands. */
+  concentration_1d: number | null; concentration_5d: number | null; concentration_20d: number | null;
+  /** From the 20- and 5-day concentration; independent of the estimate's status. */
+  status: FlowRow["status"];
+}
+export interface BrokerResponse {
+  generated_at: string;
+  source: string;
+  date: string;
+  windows: number[];
+  params: { conc_strong: number };
+  rows: BrokerRow[];
+}
+export interface BrokerSide { code: string; net: number; net_lot: number; buy: number; sell: number; avg: number | null }
+export interface BrokerWindow {
+  days: number; value: number; brokers: number; concentration: number | null;
+  foreign_buy: number | null; foreign_sell: number | null; foreign_net: number | null;
+  buyers: BrokerSide[]; sellers: BrokerSide[];
+}
+export interface BrokerDetail {
+  ticker: string;
+  windows: Partial<Record<BrokerWindowKey, BrokerWindow>>;
+}
 export interface FlowChart {
   t: string[];
   /** Traded open/high/low; absent in flow files written before the chart became candlesticks. */

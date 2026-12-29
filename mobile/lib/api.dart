@@ -112,6 +112,10 @@ class Api {
     return api;
   }
 
+  /// Smart Money source chosen on this device: Index Alpha's broker data instead of the price/volume estimate.
+  bool get smartMoneyBroker => _prefs.getBool('smart_money_broker') ?? false;
+  Future<void> setSmartMoneyBroker(bool v) => _prefs.setBool('smart_money_broker', v);
+
   Future<void> setServer(String url) async {
     var u = url.trim();
     while (u.endsWith('/')) {
@@ -351,6 +355,28 @@ class Api {
       );
     } on ApiError catch (e) {
       if (e.status == 409) throw ApiError('Data aliran dana baru saja diperbarui. Tarik ke bawah untuk memuat ulang.');
+      rethrow;
+    }
+  }
+
+  /// Null when the server has no Index Alpha data.
+  Future<BrokerResult?> broker() async {
+    try {
+      return BrokerResult.fromJson(await _get('/api/broker') as Map<String, dynamic>);
+    } on ApiError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<BrokerDetail> brokerDetail(String ticker, String generatedAt) async {
+    try {
+      return BrokerDetail.fromJson(
+        await _get('/api/broker/detail', {'ticker': ticker, 'generated_at': generatedAt}) as Map<String, dynamic>,
+      );
+    } on ApiError catch (e) {
+      if (e.status == 409) throw ApiError('Data broker baru saja diperbarui. Muat ulang halaman Smart Money.');
+      if (e.status == 404) throw ApiError('Belum ada data broker untuk saham ini.');
       rethrow;
     }
   }

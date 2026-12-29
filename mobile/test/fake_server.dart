@@ -15,6 +15,7 @@ class FakeServer {
   final bodies = <String>[];
   bool loggedIn = false;
   bool expireSession = false;
+  bool brokerData = true;
 
   String fixture(String name) => File('test/fixtures/$name.json').readAsStringSync();
 
@@ -65,6 +66,10 @@ class FakeServer {
         return _json(fixture('flow'));
       case '/api/flow/chart':
         return _json(fixture('flow_chart'));
+      case '/api/broker':
+        return brokerData ? _json(fixture('broker')) : _json('{"detail":"no broker data"}', 404);
+      case '/api/broker/detail':
+        return _json(fixture('broker_detail'));
       case '/api/commodities':
         return _json(fixture('commodities'));
     }

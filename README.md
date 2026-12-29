@@ -112,6 +112,38 @@ counted as buy/sell by close location), the inflow/outflow streak, and a status:
 <= 0). `GET /api/flow` serves the rows, `GET /api/flow/chart?ticker=&generated_at=` one symbol's 120-bar series (candles + daily and cumulative flow)
 (`409` after a newer job run). A failure here is logged and does not affect the screener result.
 
+### Broker summary and foreign flow (optional, Index Alpha)
+
+The Smart Money tab (web and mobile) has a "Sumber data" switch, remembered per browser/device; the two are never mixed:
+
+- **Perkiraan** (default): the price/volume estimate above. Free, needs no key, and makes no broker request.
+- **Index Alpha**: real per-broker data for the regular market from [Index Alpha](https://indexalpha.id/docs) (paid):
+  top net buyers/sellers with average prices, foreign net, and broker concentration ((net of the top 5 buyers - net of
+  the top 5 sellers) / value) over 1, 5 and 20 trading days. The groups come from concentration instead of CMF:
+  akumulasi = 20-day >= +5% and 5-day positive, distribusi = the opposite (`CONC_STRONG` in `api/broker.py`, a starting
+  point to adjust once real data is in). Prices and liquidity still come from the screener's data.
+
+Without a key `GET /api/broker` answers `404`, the job does nothing, and choosing Index Alpha shows "belum aktif" with a
+button back to the estimate. Everything below is only needed with a subscription.
+
+[api/broker.py](api/broker.py) is a separate job (`backtest-broker.timer`, Mon-Fri 19:30 and 21:30 WIB, after the
+source's 19:00 update; `BT_BROKER_AT` under Docker). It stores each trading day under `BT_SCREENER_DIR/broker/` and
+only downloads what is missing. A day costs 2 quota units per symbol (400 symbols: 800/day, ~17,000/month; the Starter
+plan has 25,000). The newest day and the most liquid symbols come first; older days are filled in from quota the rest
+of the cycle does not need, so the 20-day window may take a few weeks to fill up (the UI says how many days it covers).
+The free plan (5 units/day) covers 2 symbols a day, enough to compare the numbers with another source.
+
+Setup: put `INDEX_ALPHA_API_KEY=...` in `/opt/backtest-platform/.env` (Docker: the `.env` next to
+`docker-compose.yml`) and `chmod 600` it. Only the job gets the key, never the API process or the apps. On the systemd
+server also reinstall the sudoers file once (it gained the `backtest-broker` lines), as in CI/CD above. Then:
+
+```bash
+sudo systemctl start backtest-broker.service ; journalctl -u backtest-broker -n 20
+# local: cd api && set -a && . ../.env && set +a && python broker.py --check   (quota + missing days, free)
+```
+
+Check with Index Alpha that your plan allows showing the data to the other users of this app.
+
 ## Docker (moving to another server)
 
 The whole platform also runs from [docker-compose.yml](docker-compose.yml) on any VPS with Docker, independent of the

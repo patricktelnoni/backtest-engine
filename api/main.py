@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 import auth
+import broker
 import commodities
 import flow
 import screener
@@ -334,5 +335,6 @@ async def compare(common: Common = Depends(), runs: str = Form(...)):
 api.include_router(screener.router)  # inherits the session requirement
 api.include_router(commodities.router)
 api.include_router(flow.router)
+api.include_router(broker.router)
 app.include_router(auth.router)
 app.include_router(api)

@@ -290,6 +290,64 @@ class FlowResult {
       FlowResult(j, (j['rows'] as List).map((e) => FlowRow(e as Map<String, dynamic>)).toList());
 }
 
+/// Broker summary per symbol (GET /api/broker); amounts in Rupiah, regular market only.
+class BrokerResult {
+  BrokerResult(this.generatedAt, this.source, this.date, this.concStrong, this.rows);
+  final String generatedAt, source, date;
+
+  /// The |20-day concentration| from which the server calls a symbol akumulasi/distribusi.
+  final double concStrong;
+
+  /// Raw rows by ticker: status, and days_*, foreign_net_* and concentration_* for 1d/5d/20d.
+  final Map<String, Map<String, dynamic>> rows;
+  factory BrokerResult.fromJson(Map<String, dynamic> j) => BrokerResult(
+    j['generated_at'] as String,
+    j['source'] as String,
+    j['date'] as String,
+    _d0((j['params'] as Map<String, dynamic>)['conc_strong']),
+    {for (final r in (j['rows'] as List).cast<Map<String, dynamic>>()) r['ticker'] as String: r},
+  );
+}
+
+class BrokerSide {
+  BrokerSide(this.code, this.net, this.netLot, this.avg);
+  final String code;
+  final double net, netLot;
+  final double? avg;
+  factory BrokerSide.fromJson(Map<String, dynamic> j) =>
+      BrokerSide(j['code'] as String, _d0(j['net']), _d0(j['net_lot']), _d(j['avg']));
+}
+
+class BrokerWindow {
+  BrokerWindow(this.j, this.buyers, this.sellers);
+  final Map<String, dynamic> j;
+  final List<BrokerSide> buyers, sellers;
+  int get days => (j['days'] as num).toInt();
+  int get brokers => (j['brokers'] as num).toInt();
+  double? get value => _d(j['value']);
+
+  /// (net of the top 5 buyers - net of the top 5 sellers) / value traded; + = buying sits in fewer hands.
+  double? get concentration => _d(j['concentration']);
+  double? get foreignNet => _d(j['foreign_net']);
+  factory BrokerWindow.fromJson(Map<String, dynamic> j) {
+    List<BrokerSide> side(String k) =>
+        (j[k] as List).map((e) => BrokerSide.fromJson(e as Map<String, dynamic>)).toList();
+    return BrokerWindow(j, side('buyers'), side('sellers'));
+  }
+}
+
+class BrokerDetail {
+  BrokerDetail(this.windows);
+
+  /// '1d', '5d', '20d'; a window without any stored day is absent.
+  final Map<String, BrokerWindow> windows;
+  factory BrokerDetail.fromJson(Map<String, dynamic> j) => BrokerDetail(
+    (j['windows'] as Map<String, dynamic>).map(
+      (k, v) => MapEntry(k, BrokerWindow.fromJson(v as Map<String, dynamic>)),
+    ),
+  );
+}
+
 class FlowChart {
   FlowChart(this.t, this.close, this.value, this.flow, this.big, {this.open = const [], this.high = const [], this.low = const []});
   final List<String> t;

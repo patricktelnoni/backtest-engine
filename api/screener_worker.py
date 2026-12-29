@@ -7,6 +7,8 @@ systemd, in one long-running process.
   notices it within POLL_S, removes it (as the systemd unit's ExecStartPre does) and runs the job.
 - On start, one run with BT_SCREENER_RUN_ON_START=1 (default), so a fresh deploy rebuilds the result with the new
   code and a run missed while the container was down is caught up (systemd's Persistent=true).
+- With INDEX_ALPHA_API_KEY set, `python broker.py` (broker summary, see broker.py) runs the same way at BT_BROKER_AT
+  (default 19:30, after the source's 19:00 update) and once on start; it only downloads what is missing.
 
 The job itself is `python screener.py` in a child process at nice 15; it holds the job lock, so two runs never
 overlap. Run: `python screener_worker.py`.
@@ -33,11 +35,15 @@ JOB_TIMEOUT_S = 20 * 60
 log = logging.getLogger("screener-worker")
 
 
+def _at(var: str, default: str) -> dt.time:
+    hh, mm = os.environ.get(var, default).split(":")
+    return dt.time(int(hh), int(mm))
+
+
 def _settings() -> tuple[ZoneInfo, dt.time, int]:
     tz = ZoneInfo(os.environ.get("BT_SCREENER_TZ", "Asia/Jakarta"))
-    hh, mm = os.environ.get("BT_SCREENER_AT", "16:30").split(":")
     jitter = max(0, int(os.environ.get("BT_SCREENER_JITTER_S", "300")))
-    return tz, dt.time(int(hh), int(mm)), jitter
+    return tz, _at("BT_SCREENER_AT", "16:30"), jitter
 
 
 def next_scheduled(now: dt.datetime, at: dt.time, jitter_s: int = 0) -> dt.datetime:
@@ -53,16 +59,20 @@ def next_scheduled(now: dt.datetime, at: dt.time, jitter_s: int = 0) -> dt.datet
 def run_job(reason: str) -> int:
     with contextlib.suppress(FileNotFoundError):
         os.remove(request_path())  # consumed before the job starts: a job failing early cannot re-trigger itself
-    cmd = [sys.executable, os.path.join(HERE, "screener.py")]
+    return _run("screener", reason)
+
+
+def _run(job: str, reason: str) -> int:
+    cmd = [sys.executable, os.path.join(HERE, f"{job}.py")]
     if shutil.which("nice"):
         cmd = [shutil.which("nice"), "-n", "15", *cmd]
-    log.info("screener run (%s)", reason)
+    log.info("%s run (%s)", job, reason)
     try:
         code = subprocess.run(cmd, cwd=HERE, stdin=subprocess.DEVNULL, timeout=JOB_TIMEOUT_S).returncode
     except subprocess.TimeoutExpired:
-        log.error("screener run timed out after %d s", JOB_TIMEOUT_S)
+        log.error("%s run timed out after %d s", job, JOB_TIMEOUT_S)
         return 1
-    log.log(logging.INFO if code == 0 else logging.ERROR, "screener run finished (exit %d)", code)
+    log.log(logging.INFO if code == 0 else logging.ERROR, "%s run finished (exit %d)", job, code)
     return code
 
 
@@ -79,9 +89,14 @@ def main() -> int:
 
     tz, at, jitter = _settings()
     due = next_scheduled(dt.datetime.now(tz), at, jitter)
+    broker_on = bool(os.environ.get("INDEX_ALPHA_API_KEY", "").strip())
+    broker_at = _at("BT_BROKER_AT", "19:30")
+    broker_due = next_scheduled(dt.datetime.now(tz), broker_at, jitter)
     log.info("screener worker up; next scheduled run %s", due.isoformat(timespec="seconds"))
     if os.environ.get("BT_SCREENER_RUN_ON_START", "1") == "1":
         run_job("start")
+        if broker_on:
+            _run("broker", "start")
     while not stop:
         now = dt.datetime.now(tz)
         if os.path.exists(request_path()):
@@ -90,6 +105,9 @@ def main() -> int:
             run_job("schedule")
             due = next_scheduled(dt.datetime.now(tz), at, jitter)
             log.info("next scheduled run %s", due.isoformat(timespec="seconds"))
+        elif broker_on and now >= broker_due:
+            _run("broker", "schedule")
+            broker_due = next_scheduled(dt.datetime.now(tz), broker_at, jitter)
         time.sleep(POLL_S)
     log.info("screener worker stopping")
     return 0

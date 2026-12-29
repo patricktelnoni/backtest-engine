@@ -349,3 +349,14 @@ button.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .flow-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .flow-filters select { width: auto; height: 32px; padding: 0 8px; }
 .flow-filters input[type=search] { width: 170px; height: 32px; }
+
+/* Smart Money data source switch */
+.source-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
+.source-pick .setup-tabs { margin-bottom: 0; }
+
+/* Broker summary with the price chart (Index Alpha source) */
+.broker-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.broker-panel .setup-tabs { margin-bottom: 0; }
+.broker-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13px; }
+.broker-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; align-items: start; }
+table.brokers td, table.brokers th { padding: 6px 8px; }

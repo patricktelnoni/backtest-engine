@@ -1,0 +1,14 @@
+# /etc/systemd/system/backtest-broker.timer
+#   sudo systemctl enable --now backtest-broker.timer ; systemctl list-timers backtest-broker.timer
+[Unit]
+Description=Download IDX broker summaries on trading days after the source's 19:00 update
+
+[Timer]
+# The second run picks up a late publication or a failed download; it costs nothing when the day is complete.
+OnCalendar=Mon..Fri 19:30 Asia/Jakarta
+OnCalendar=Mon..Fri 21:30 Asia/Jakarta
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

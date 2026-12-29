@@ -1,4 +1,4 @@
-import type { BacktestResponse, ChartData, CommoditiesResponse, CompareResponse, FlowChart, FlowResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
+import type { BacktestResponse, BrokerDetail, BrokerResponse, ChartData, CommoditiesResponse, CompareResponse, FlowChart, FlowResponse, MarketInfo, Params, ScreenerResponse, ScreenerStatus, StrategyInfo } from "./types";
 
 // ---------- session ----------
 // The session itself is an HttpOnly cookie (JS cannot read it). The CSRF token lives only in memory and is
@@ -152,6 +152,22 @@ export async function getFlow(): Promise<FlowResponse | null> {
   const res = await apiFetch("/api/flow");
   if (res.status === 404) return null;
   return check<FlowResponse>(res);
+}
+
+/** Broker summary per IDX symbol, from the server's own daily job; null when the server has no broker data. */
+export async function getBroker(): Promise<BrokerResponse | null> {
+  const res = await apiFetch("/api/broker");
+  if (res.status === 404) return null;
+  return check<BrokerResponse>(res);
+}
+
+/** One symbol's top net buyers and sellers over 1/5/20 trading days. */
+export async function getBrokerDetail(ticker: string, generatedAt: string): Promise<BrokerDetail> {
+  const q = new URLSearchParams({ ticker, generated_at: generatedAt });
+  const res = await apiFetch(`/api/broker/detail?${q}`);
+  if (res.status === 409) throw new Error("Data broker baru saja diperbarui. Muat ulang halaman.");
+  if (res.status === 404) throw new Error("Belum ada data broker untuk saham ini.");
+  return check<BrokerDetail>(res);
 }
 
 /** One symbol's 120-bar flow series; 409 when the job has run since the page loaded its rows. */

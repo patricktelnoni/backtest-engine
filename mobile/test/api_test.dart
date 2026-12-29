@@ -118,6 +118,7 @@ void main() {
       final api = Api.forTest(prefs, MockClient((_) async => http.Response('{"detail":"x"}', 404)), 'bt_session=x');
       expect(await api.screener(), isNull);
       expect(await api.flow(), isNull);
+      expect(await api.broker(), isNull);
     });
 
     test('server url is normalised and remembered', () async {
@@ -198,6 +199,11 @@ void main() {
       // files written before the job kept open/high/low still parse, and the chart falls back to a close line
       final legacy = Map<String, dynamic>.of(fx('flow_chart'))..removeWhere((k, _) => ['open', 'high', 'low'].contains(k));
       expect(FlowChart.fromJson(legacy).hasOhlc, isFalse);
+      final b = BrokerResult.fromJson(fx('broker'));
+      expect(b.rows.keys, containsAll(f.rows.map((r) => r.ticker)));
+      final w = BrokerDetail.fromJson(fx('broker_detail')).windows['5d']!;
+      expect(w.buyers.first.net, greaterThan(0));
+      expect(w.sellers.first.net, lessThan(0));
       final k = CommoditiesResult.fromJson(fx('commodities'));
       expect(k.items, isNotEmpty);
     });

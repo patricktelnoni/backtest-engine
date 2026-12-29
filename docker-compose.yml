@@ -48,6 +48,8 @@ services:
       TZ: Asia/Jakarta
       BT_SCREENER_AT: ${BT_SCREENER_AT:-16:30}
       BT_SCREENER_RUN_ON_START: ${BT_SCREENER_RUN_ON_START:-1}
+      INDEX_ALPHA_API_KEY: ${INDEX_ALPHA_API_KEY:-}   # broker summary job; only this service gets the key
+      BT_BROKER_AT: ${BT_BROKER_AT:-19:30}
     stop_grace_period: 30s
 
   web:

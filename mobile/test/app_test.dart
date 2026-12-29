@@ -1,5 +1,6 @@
 import 'package:backtest_mobile/api.dart';
 import 'package:backtest_mobile/main.dart';
+import 'package:backtest_mobile/screens/smart_money.dart';
 import 'package:backtest_mobile/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     server = FakeServer();
+    clearFlowChartCache();
   });
 
   // the page's own list, not the Scrollable inside a TextField
@@ -141,6 +143,50 @@ void main() {
     expect(find.text('Aliran dana 120 hari'), findsOneWidget);
     expect(find.text('Candle (naik kosong, turun isi)'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Ringkasan'), 300, scrollable: mainList());
+  });
+
+  testWidgets('smart money switches from the estimate to Index Alpha and remembers it', (t) async {
+    await pumpApp(t);
+    await t.tap(find.text('Smart Money'));
+    await t.pumpAndSettle();
+    expect(find.text('CMF 20'), findsWidgets); // the estimate is the default, without any broker figure or request
+    expect(find.text('Broker 20 hari'), findsNothing);
+    expect(server.requests.where((r) => r.url.path.startsWith('/api/broker')), isEmpty);
+
+    await t.ensureVisible(find.text('Index Alpha')); // the test font is wider than the real one
+    await t.tap(find.text('Index Alpha'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('data broker s.d.'), findsOneWidget);
+    expect(find.text('Broker 20 hari'), findsWidgets);
+    expect(find.text('CMF 20'), findsNothing);
+    expect(prefs.getBool('smart_money_broker'), isTrue);
+
+    await t.tap(find.text('BMRI').first);
+    await t.pumpAndSettle();
+    expect(find.text('Harga 120 hari'), findsOneWidget);
+    expect(find.text('Aliran kumulatif'), findsNothing);
+    await t.scrollUntilVisible(find.text('Net jual'), 300, scrollable: mainList());
+    expect(find.text('Avg beli'), findsOneWidget);
+    await t.tap(find.text('20 hari'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('dari 20 hari tersedia'), findsOneWidget);
+  });
+
+  testWidgets('smart money says so when Index Alpha is not set up, and goes back to the estimate', (t) async {
+    server.brokerData = false;
+    await prefs.setBool('smart_money_broker', true);
+    await pumpApp(t);
+    await t.tap(find.text('Smart Money'));
+    await t.pumpAndSettle();
+    expect(find.text('Index Alpha belum aktif'), findsOneWidget);
+    await t.tap(find.text('Gunakan perkiraan'));
+    await t.pumpAndSettle();
+    expect(find.text('CMF 20'), findsWidgets);
+    expect(prefs.getBool('smart_money_broker'), isFalse);
+    await t.tap(find.text('BMRI').first);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Ringkasan'), 300, scrollable: mainList());
+    expect(find.text('Broker summary'), findsNothing);
   });
 
   testWidgets('komoditas tab shows prices', (t) async {
